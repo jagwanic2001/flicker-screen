@@ -12,6 +12,7 @@ import MovieDetails from "./pages/MovieDetails";
 import SeatSelection from "./pages/SeatSelection";
 import MyBookings from "./pages/MyBookings";
 import AdminDashboard from "./pages/AdminDashboard";
+import AIAssistant from "./pages/AIAssistant";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
@@ -72,6 +73,14 @@ const AppRoutes = () => {
         element={
           <ProtectedRoute>
             <MyBookings />
+          </ProtectedRoute>
+        } 
+      />
+      <Route 
+        path="/ai-assistant" 
+        element={
+          <ProtectedRoute>
+            <AIAssistant />
           </ProtectedRoute>
         } 
       />
