@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Search, User, Menu, X, LogOut } from "lucide-react";
+import { Search, User, Menu, X, LogOut, Bot } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 const Navbar = () => {
@@ -13,6 +13,7 @@ const Navbar = () => {
     { name: "Home", href: "/" },
     { name: "Movies", href: "/movies" },
     { name: "My Bookings", href: "/my-bookings" },
+    { name: "AI Assistant", href: "/ai-assistant" },
   ];
 
   const handleSignOut = async () => {
@@ -38,8 +39,9 @@ const Navbar = () => {
               <Link
                 key={item.name}
                 to={item.href}
-                className="text-white hover:text-red-400 transition-colors duration-200 font-medium"
+                className="text-white hover:text-red-400 transition-colors duration-200 font-medium flex items-center gap-2"
               >
+                {item.name === "AI Assistant" && <Bot className="w-4 h-4" />}
                 {item.name}
               </Link>
             ))}
@@ -106,9 +108,10 @@ const Navbar = () => {
                 <Link
                   key={item.name}
                   to={item.href}
-                  className="text-white hover:text-red-400 transition-colors duration-200 font-medium py-2"
+                  className="text-white hover:text-red-400 transition-colors duration-200 font-medium py-2 flex items-center gap-2"
                   onClick={() => setIsMobileMenuOpen(false)}
                 >
+                  {item.name === "AI Assistant" && <Bot className="w-4 h-4" />}
                   {item.name}
                 </Link>
               ))}
