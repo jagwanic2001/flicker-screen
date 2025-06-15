@@ -16,6 +16,7 @@ export const SeatSelector = ({ availableSeats, occupiedSeats, selectedSeats, onS
 
   const handleSeatClick = (seatId: string) => {
     if (occupiedSeats.includes(seatId)) return;
+    if (!availableSeats.includes(seatId)) return;
 
     let newSelectedSeats;
     if (selectedSeats.includes(seatId)) {
