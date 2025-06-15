@@ -100,93 +100,284 @@ const handler = async (req: Request): Promise<Response> => {
           <meta charset="utf-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">
           <title>Your Movie E-Ticket</title>
-        </head>
-        <body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
-          <div style="max-width: 600px; margin: 0 auto; background-color: white;">
-            <!-- Header -->
-            <div style="background: linear-gradient(135deg, #1e293b, #dc2626); padding: 40px 30px; text-align: center;">
-              <h1 style="color: white; margin: 0; font-size: 28px; font-weight: bold;">🎬 QuickShow Cinema</h1>
-              <p style="color: white; margin: 15px 0 0 0; font-size: 18px;">Your Digital E-Ticket</p>
-            </div>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
             
-            <!-- E-Ticket -->
-            <div style="padding: 30px;">
-              <div style="background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: 3px dashed #dc2626; position: relative;">
+            .ticket-container {
+              background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+              border-radius: 20px;
+              overflow: hidden;
+              box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+              position: relative;
+            }
+            
+            .ticket-header {
+              background: linear-gradient(135deg, #1e293b, #dc2626);
+              color: white;
+              text-align: center;
+              padding: 30px;
+              position: relative;
+            }
+            
+            .cinema-logo {
+              font-size: 32px;
+              font-weight: 700;
+              margin-bottom: 10px;
+              text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            }
+            
+            .ticket-body {
+              background: white;
+              padding: 0;
+              position: relative;
+            }
+            
+            .movie-poster {
+              width: 100%;
+              height: 200px;
+              background: linear-gradient(45deg, #f0f0f0, #e0e0e0);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-size: 48px;
+              color: #666;
+            }
+            
+            .ticket-details {
+              padding: 30px;
+              background: white;
+            }
+            
+            .movie-title {
+              font-size: 28px;
+              font-weight: 700;
+              color: #1e293b;
+              margin-bottom: 20px;
+              text-align: center;
+            }
+            
+            .detail-grid {
+              display: grid;
+              grid-template-columns: 1fr 1fr;
+              gap: 20px;
+              margin-bottom: 30px;
+            }
+            
+            .detail-item {
+              background: #f8fafc;
+              padding: 15px;
+              border-radius: 12px;
+              border-left: 4px solid #dc2626;
+            }
+            
+            .detail-label {
+              font-size: 12px;
+              font-weight: 600;
+              color: #64748b;
+              text-transform: uppercase;
+              letter-spacing: 1px;
+              margin-bottom: 5px;
+            }
+            
+            .detail-value {
+              font-size: 16px;
+              font-weight: 600;
+              color: #1e293b;
+            }
+            
+            .seats-section {
+              background: linear-gradient(135deg, #fef3c7, #fed7aa);
+              padding: 20px;
+              border-radius: 12px;
+              text-align: center;
+              margin-bottom: 30px;
+              border: 2px solid #f59e0b;
+            }
+            
+            .seats-label {
+              font-size: 14px;
+              font-weight: 600;
+              color: #92400e;
+              margin-bottom: 10px;
+            }
+            
+            .seats-value {
+              font-size: 24px;
+              font-weight: 700;
+              color: #dc2626;
+              text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+            }
+            
+            .qr-section {
+              text-align: center;
+              padding: 30px;
+              background: linear-gradient(135deg, #f0fdf4, #ecfdf5);
+              border-radius: 12px;
+              border: 2px dashed #16a34a;
+              margin-bottom: 30px;
+            }
+            
+            .qr-code {
+              width: 150px;
+              height: 150px;
+              border: 3px solid #16a34a;
+              border-radius: 12px;
+              margin: 0 auto 15px;
+              display: block;
+              box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            }
+            
+            .total-section {
+              background: linear-gradient(135deg, #dc2626, #b91c1c);
+              color: white;
+              padding: 25px;
+              border-radius: 12px;
+              text-align: center;
+              margin-bottom: 30px;
+            }
+            
+            .total-label {
+              font-size: 16px;
+              margin-bottom: 10px;
+              opacity: 0.9;
+            }
+            
+            .total-amount {
+              font-size: 36px;
+              font-weight: 700;
+              text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            }
+            
+            .instructions {
+              background: #fef3c7;
+              padding: 25px;
+              border-radius: 12px;
+              border-left: 4px solid #f59e0b;
+              margin-bottom: 30px;
+            }
+            
+            .instructions h3 {
+              color: #92400e;
+              margin-bottom: 15px;
+              font-size: 18px;
+              font-weight: 600;
+            }
+            
+            .instructions ul {
+              color: #92400e;
+              line-height: 1.8;
+              padding-left: 20px;
+            }
+            
+            .footer {
+              text-align: center;
+              padding: 30px;
+              background: #f8fafc;
+              border-top: 1px solid #e2e8f0;
+            }
+            
+            .perforated {
+              position: relative;
+            }
+            
+            .perforated::before {
+              content: '';
+              position: absolute;
+              top: 0;
+              left: 0;
+              right: 0;
+              height: 2px;
+              background: repeating-linear-gradient(
+                to right,
+                transparent,
+                transparent 5px,
+                #ddd 5px,
+                #ddd 10px
+              );
+            }
+          </style>
+        </head>
+        <body style="margin: 0; padding: 20px; font-family: 'Inter', Arial, sans-serif; background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); min-height: 100vh;">
+          <div style="max-width: 600px; margin: 0 auto;">
+            <div class="ticket-container">
+              <!-- Header -->
+              <div class="ticket-header">
+                <div class="cinema-logo">🎬 QuickShow Cinema</div>
+                <p style="margin: 0; font-size: 18px; opacity: 0.9;">Digital E-Ticket</p>
+              </div>
+              
+              <!-- Movie Poster Area -->
+              <div class="movie-poster">
+                🎭
+              </div>
+              
+              <!-- Ticket Body -->
+              <div class="ticket-details perforated">
+                <div class="movie-title">${booking.showtimes.movies.title}</div>
                 
-                <!-- Movie Title -->
-                <div style="text-align: center; margin-bottom: 25px; padding-bottom: 20px; border-bottom: 2px dashed #e5e7eb;">
-                  <h2 style="color: #1e293b; margin: 0 0 10px 0; font-size: 24px; font-weight: bold;">${booking.showtimes.movies.title}</h2>
-                  <p style="color: #64748b; margin: 0; font-size: 16px; text-transform: uppercase; letter-spacing: 1px;">🎫 ADMIT ONE 🎫</p>
+                <!-- Details Grid -->
+                <div class="detail-grid">
+                  <div class="detail-item">
+                    <div class="detail-label">Reference</div>
+                    <div class="detail-value">${booking.booking_reference}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Theater</div>
+                    <div class="detail-value">${booking.showtimes.theaters.name}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Location</div>
+                    <div class="detail-value">${booking.showtimes.theaters.location}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Date</div>
+                    <div class="detail-value">${new Date(booking.showtimes.show_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Show Time</div>
+                    <div class="detail-value">${booking.showtimes.show_time}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Customer</div>
+                    <div class="detail-value">${customerName}</div>
+                  </div>
                 </div>
                 
-                <!-- Ticket Details -->
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px;">
-                  <div style="flex: 1; padding-right: 20px;">
-                    <table style="width: 100%; border-collapse: collapse;">
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">REFERENCE:</td>
-                        <td style="padding: 6px 0; color: #1f2937; font-size: 16px; font-weight: bold;">${booking.booking_reference}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">THEATER:</td>
-                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${booking.showtimes.theaters.name}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">LOCATION:</td>
-                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${booking.showtimes.theaters.location}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">DATE:</td>
-                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${new Date(booking.showtimes.show_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">TIME:</td>
-                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px; font-weight: bold;">${booking.showtimes.show_time}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">SEATS:</td>
-                        <td style="padding: 6px 0; color: #dc2626; font-size: 16px; font-weight: bold;">${seats.join(', ')}</td>
-                      </tr>
-                      <tr>
-                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">CUSTOMER:</td>
-                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${customerName}</td>
-                      </tr>
-                    </table>
-                  </div>
-                  
-                  <!-- QR Code -->
-                  <div style="text-align: center; margin-left: 20px;">
-                    <img src="${qrCodeUrl}" alt="QR Code" style="width: 120px; height: 120px; border: 2px solid #e5e7eb; border-radius: 8px;" />
-                    <p style="font-size: 12px; margin: 8px 0 0 0; color: #64748b; font-weight: bold;">SCAN FOR ENTRY</p>
-                  </div>
+                <!-- Seats Section -->
+                <div class="seats-section">
+                  <div class="seats-label">🎫 YOUR SEATS</div>
+                  <div class="seats-value">${seats.join(' • ')}</div>
+                </div>
+                
+                <!-- QR Code Section -->
+                <div class="qr-section">
+                  <img src="${qrCodeUrl}" alt="QR Code" class="qr-code" />
+                  <p style="font-weight: 600; color: #16a34a; margin: 0; font-size: 16px;">📱 SCAN FOR ENTRY</p>
                 </div>
                 
                 <!-- Total Amount -->
-                <div style="border-top: 2px dashed #e5e7eb; padding-top: 20px; text-align: center;">
-                  <p style="color: #dc2626; font-weight: bold; margin: 0; font-size: 20px;">TOTAL PAID: $${booking.total_amount}</p>
+                <div class="total-section">
+                  <div class="total-label">TOTAL PAID</div>
+                  <div class="total-amount">$${booking.total_amount}</div>
                 </div>
                 
-                <!-- Ticket Number -->
-                <div style="position: absolute; top: 15px; right: 15px; background: #dc2626; color: white; padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: bold;">
-                  TICKET #${booking.booking_reference.split('-').pop()}
+                <!-- Instructions -->
+                <div class="instructions">
+                  <h3>📱 How to Use Your E-Ticket:</h3>
+                  <ul>
+                    <li>Show this email or scan the QR code at theater entrance</li>
+                    <li>Arrive 15 minutes before showtime for best experience</li>
+                    <li>Bring valid ID matching the booking name</li>
+                    <li>Keep your phone charged or print this email</li>
+                    <li>Enjoy complimentary popcorn with this e-ticket! 🍿</li>
+                  </ul>
                 </div>
-              </div>
-              
-              <!-- Instructions -->
-              <div style="margin-top: 25px; background: #fef3c7; padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b;">
-                <h3 style="color: #92400e; margin: 0 0 15px 0; font-size: 16px;">📱 How to Use Your E-Ticket:</h3>
-                <ul style="color: #92400e; margin: 0; padding-left: 20px; line-height: 1.6; font-size: 14px;">
-                  <li>Show this email or the QR code at the theater entrance</li>
-                  <li>Arrive 15 minutes before showtime</li>
-                  <li>Bring a valid ID that matches the booking name</li>
-                  <li>Keep your phone charged or print this email</li>
-                </ul>
               </div>
               
               <!-- Footer -->
-              <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
-                <p style="color: #64748b; font-size: 16px; margin: 10px 0;">Thank you for choosing QuickShow Cinema!</p>
-                <p style="color: #64748b; font-size: 18px; margin: 10px 0;">🍿 Enjoy your movie! 🎬</p>
+              <div class="footer">
+                <p style="color: #64748b; font-size: 18px; margin: 10px 0; font-weight: 600;">Thank you for choosing QuickShow Cinema!</p>
+                <p style="color: #64748b; font-size: 20px; margin: 10px 0;">🍿 Enjoy your movie! 🎬</p>
                 <p style="color: #9ca3af; font-size: 12px; margin: 20px 0 0 0;">This e-ticket is valid only for the specified show. Please do not share screenshots.</p>
               </div>
             </div>
