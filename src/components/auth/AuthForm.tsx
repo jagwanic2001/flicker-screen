@@ -6,11 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2 } from "lucide-react";
+import { Loader2, User, Shield } from "lucide-react";
 
 export const AuthForm = () => {
   const [isLoading, setIsLoading] = useState(false);
+  const [userType, setUserType] = useState<"user" | "admin">("user");
   const [formData, setFormData] = useState({
     email: "",
     password: "",
@@ -30,6 +32,7 @@ export const AuthForm = () => {
           emailRedirectTo: `${window.location.origin}/`,
           data: {
             full_name: formData.fullName,
+            user_type: userType,
           },
         },
       });
@@ -65,7 +68,7 @@ export const AuthForm = () => {
 
       toast({
         title: "Welcome back!",
-        description: "You have successfully signed in.",
+        description: `You have successfully signed in as ${userType}.`,
       });
     } catch (error: any) {
       toast({
@@ -88,6 +91,29 @@ export const AuthForm = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="mb-6">
+            <Label className="text-white mb-2 block">Sign in as</Label>
+            <Select value={userType} onValueChange={(value: "user" | "admin") => setUserType(value)}>
+              <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-slate-700 border-slate-600">
+                <SelectItem value="user" className="text-white">
+                  <div className="flex items-center space-x-2">
+                    <User className="w-4 h-4" />
+                    <span>User</span>
+                  </div>
+                </SelectItem>
+                <SelectItem value="admin" className="text-white">
+                  <div className="flex items-center space-x-2">
+                    <Shield className="w-4 h-4" />
+                    <span>Admin</span>
+                  </div>
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <Tabs defaultValue="signin" className="w-full">
             <TabsList className="grid w-full grid-cols-2 bg-slate-700">
               <TabsTrigger value="signin" className="text-white">Sign In</TabsTrigger>
@@ -124,7 +150,7 @@ export const AuthForm = () => {
                   disabled={isLoading}
                 >
                   {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Sign In
+                  Sign In as {userType === "admin" ? "Admin" : "User"}
                 </Button>
               </form>
             </TabsContent>
@@ -170,7 +196,7 @@ export const AuthForm = () => {
                   disabled={isLoading}
                 >
                   {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                  Sign Up
+                  Sign Up as {userType === "admin" ? "Admin" : "User"}
                 </Button>
               </form>
             </TabsContent>

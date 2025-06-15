@@ -1,21 +1,22 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { Badge } from "@/components/ui/badge";
 import { Mail, Eye } from "lucide-react";
 
 interface Booking {
   id: string;
   booking_reference: string;
-  total_amount: number;
   booking_status: string;
   payment_status: string;
   seats: string[];
+  total_amount: number;
   created_at: string;
+  user_id: string;
+  showtime_id: string;
   profiles: {
     full_name: string;
     email: string;
@@ -37,61 +38,60 @@ export const BookingManagement = () => {
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
 
-  useEffect(() => {
-    fetchBookings();
-  }, []);
-
   const fetchBookings = async () => {
-    const { data, error } = await supabase
-      .from("bookings")
-      .select(`
-        *,
-        profiles:user_id (
-          full_name,
-          email
-        ),
-        showtimes:showtime_id (
-          show_date,
-          show_time,
-          movies:movie_id (
-            title
+    try {
+      const { data, error } = await supabase
+        .from("bookings")
+        .select(`
+          *,
+          profiles:user_id (
+            full_name,
+            email
           ),
-          theaters:theater_id (
-            name
+          showtimes:showtime_id (
+            show_date,
+            show_time,
+            movies (title),
+            theaters (name)
           )
-        )
-      `)
-      .order("created_at", { ascending: false });
+        `)
+        .order("created_at", { ascending: false });
 
-    if (error) {
+      if (error) throw error;
+
+      // Transform the data to match our interface
+      const transformedBookings = data?.map(booking => ({
+        ...booking,
+        seats: Array.isArray(booking.seats) ? booking.seats as string[] : JSON.parse(booking.seats as string)
+      })) as Booking[];
+
+      setBookings(transformedBookings || []);
+    } catch (error: any) {
+      console.error("Error fetching bookings:", error);
       toast({
         title: "Error",
         description: "Failed to fetch bookings",
         variant: "destructive",
       });
-    } else {
-      setBookings(data || []);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  const sendTicketEmail = async (booking: Booking) => {
+  const sendTicketEmail = async (bookingId: string) => {
     try {
       const { error } = await supabase.functions.invoke('send-ticket-email', {
-        body: {
-          booking: booking,
-          customerEmail: booking.profiles.email,
-          customerName: booking.profiles.full_name,
-        },
+        body: { bookingId }
       });
 
       if (error) throw error;
 
       toast({
-        title: "Email Sent",
+        title: "Success",
         description: "Ticket email sent successfully",
       });
     } catch (error: any) {
+      console.error("Error sending ticket email:", error);
       toast({
         title: "Error",
         description: "Failed to send ticket email",
@@ -100,100 +100,65 @@ export const BookingManagement = () => {
     }
   };
 
-  const getStatusBadge = (status: string, type: 'booking' | 'payment') => {
-    const statusColors = {
-      booking: {
-        confirmed: 'bg-green-100 text-green-800',
-        pending: 'bg-yellow-100 text-yellow-800',
-        cancelled: 'bg-red-100 text-red-800',
-      },
-      payment: {
-        completed: 'bg-green-100 text-green-800',
-        pending: 'bg-yellow-100 text-yellow-800',
-        failed: 'bg-red-100 text-red-800',
-        refunded: 'bg-gray-100 text-gray-800',
-      },
-    };
-
-    return (
-      <Badge className={statusColors[type][status as keyof typeof statusColors[typeof type]]}>
-        {status.charAt(0).toUpperCase() + status.slice(1)}
-      </Badge>
-    );
-  };
+  useEffect(() => {
+    fetchBookings();
+  }, []);
 
   if (loading) {
-    return <div>Loading bookings...</div>;
+    return <div className="text-white">Loading bookings...</div>;
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Booking Management</CardTitle>
-        <CardDescription>View and manage all customer bookings</CardDescription>
-      </CardHeader>
-      <CardContent>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Reference</TableHead>
-              <TableHead>Customer</TableHead>
-              <TableHead>Movie</TableHead>
-              <TableHead>Theater</TableHead>
-              <TableHead>Date & Time</TableHead>
-              <TableHead>Seats</TableHead>
-              <TableHead>Amount</TableHead>
-              <TableHead>Booking Status</TableHead>
-              <TableHead>Payment Status</TableHead>
-              <TableHead>Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {bookings.map((booking) => (
-              <TableRow key={booking.id}>
-                <TableCell className="font-medium">{booking.booking_reference}</TableCell>
-                <TableCell>
-                  <div>
-                    <p className="font-medium">{booking.profiles.full_name}</p>
-                    <p className="text-sm text-gray-500">{booking.profiles.email}</p>
-                  </div>
-                </TableCell>
-                <TableCell>{booking.showtimes.movies.title}</TableCell>
-                <TableCell>{booking.showtimes.theaters.name}</TableCell>
-                <TableCell>
-                  <div>
-                    <p>{booking.showtimes.show_date}</p>
-                    <p className="text-sm text-gray-500">{booking.showtimes.show_time}</p>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <div className="flex flex-wrap gap-1">
-                    {booking.seats.map((seat) => (
-                      <Badge key={seat} variant="outline" className="text-xs">
-                        {seat}
-                      </Badge>
-                    ))}
-                  </div>
-                </TableCell>
-                <TableCell>${booking.total_amount}</TableCell>
-                <TableCell>{getStatusBadge(booking.booking_status, 'booking')}</TableCell>
-                <TableCell>{getStatusBadge(booking.payment_status, 'payment')}</TableCell>
-                <TableCell>
-                  <div className="flex space-x-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => sendTicketEmail(booking)}
-                    >
-                      <Mail className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </CardContent>
-    </Card>
+    <div className="space-y-6">
+      <h2 className="text-2xl font-bold text-white">Booking Management</h2>
+      
+      <div className="grid gap-4">
+        {bookings.map((booking) => (
+          <Card key={booking.id} className="bg-slate-800/50 border-slate-700">
+            <CardHeader>
+              <div className="flex justify-between items-start">
+                <div>
+                  <CardTitle className="text-white text-lg">
+                    {booking.booking_reference}
+                  </CardTitle>
+                  <p className="text-slate-300 text-sm">
+                    {booking.profiles?.full_name} ({booking.profiles?.email})
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Badge variant={booking.booking_status === 'confirmed' ? 'default' : 'secondary'}>
+                    {booking.booking_status}
+                  </Badge>
+                  <Badge variant={booking.payment_status === 'completed' ? 'default' : 'destructive'}>
+                    {booking.payment_status}
+                  </Badge>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 text-slate-300">
+                <p><strong>Movie:</strong> {booking.showtimes?.movies?.title}</p>
+                <p><strong>Theater:</strong> {booking.showtimes?.theaters?.name}</p>
+                <p><strong>Date & Time:</strong> {booking.showtimes?.show_date} at {booking.showtimes?.show_time}</p>
+                <p><strong>Seats:</strong> {booking.seats?.join(', ')}</p>
+                <p><strong>Total Amount:</strong> ${booking.total_amount}</p>
+                <p><strong>Booked on:</strong> {new Date(booking.created_at).toLocaleDateString()}</p>
+              </div>
+              
+              <div className="flex gap-2 mt-4">
+                <Button
+                  onClick={() => sendTicketEmail(booking.id)}
+                  className="bg-blue-600 hover:bg-blue-700"
+                  size="sm"
+                >
+                  <Mail className="w-4 h-4 mr-2" />
+                  Send Ticket
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
   );
 };
