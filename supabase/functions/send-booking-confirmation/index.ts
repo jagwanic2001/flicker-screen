@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.50.0';
 
-const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY");
+const BREVO_API_KEY = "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";
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -64,67 +64,121 @@ const handler = async (req: Request): Promise<Response> => {
     console.log("Booking data:", booking);
 
     const customerEmail = booking.profiles.email;
-    const customerName = booking.profiles.full_name;
+    const customerName = booking.profiles.full_name || booking.profiles.email;
 
     if (!customerEmail) {
       console.error("Customer email not found");
       throw new Error("Customer email not found");
     }
 
+    console.log("Sending confirmation email to:", customerEmail);
+
     const emailData = {
       sender: {
         name: "QuickShow Cinema",
-        email: "noreply@quickshow.com"
+        email: "chandnijagwani2028@gmail.com"
       },
       to: [
         {
           email: customerEmail,
-          name: customerName || customerEmail
+          name: customerName
         }
       ],
-      subject: `Booking Confirmation - ${booking.booking_reference}`,
+      subject: `🎬 Booking Confirmed - ${booking.booking_reference}`,
       htmlContent: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <div style="background: linear-gradient(135deg, #1e293b, #dc2626); padding: 30px; text-align: center;">
-            <h1 style="color: white; margin: 0; font-size: 24px;">QuickShow Cinema</h1>
-            <p style="color: white; margin: 10px 0 0 0;">Your Booking is Confirmed!</p>
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Booking Confirmation</title>
+        </head>
+        <body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
+          <div style="max-width: 600px; margin: 0 auto; background-color: white;">
+            <!-- Header -->
+            <div style="background: linear-gradient(135deg, #1e293b, #dc2626); padding: 40px 30px; text-align: center;">
+              <h1 style="color: white; margin: 0; font-size: 28px; font-weight: bold;">🎬 QuickShow Cinema</h1>
+              <p style="color: white; margin: 15px 0 0 0; font-size: 18px;">Your Booking is Confirmed!</p>
+            </div>
+            
+            <!-- Content -->
+            <div style="padding: 40px 30px; background: #ffffff;">
+              <h2 style="color: #1e293b; margin-bottom: 25px; font-size: 24px;">Booking Details</h2>
+              
+              <!-- Booking Info Card -->
+              <div style="background: #f8fafc; padding: 25px; border-radius: 12px; border-left: 4px solid #dc2626; margin-bottom: 25px;">
+                <table style="width: 100%; border-collapse: collapse;">
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Booking Reference:</td>
+                    <td style="padding: 8px 0; color: #1f2937; font-size: 16px; font-weight: bold;">${booking.booking_reference}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Movie:</td>
+                    <td style="padding: 8px 0; color: #1f2937; font-size: 16px;">${booking.showtimes.movies.title}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Theater:</td>
+                    <td style="padding: 8px 0; color: #1f2937;">${booking.showtimes.theaters.name}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Location:</td>
+                    <td style="padding: 8px 0; color: #1f2937;">${booking.showtimes.theaters.location}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Date:</td>
+                    <td style="padding: 8px 0; color: #1f2937;">${new Date(booking.showtimes.show_date).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Time:</td>
+                    <td style="padding: 8px 0; color: #1f2937;">${booking.showtimes.show_time}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Seats:</td>
+                    <td style="padding: 8px 0; color: #1f2937; font-weight: bold;">${Array.isArray(booking.seats) ? booking.seats.join(', ') : JSON.parse(booking.seats).join(', ')}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 8px 0; font-weight: bold; color: #374151;">Customer:</td>
+                    <td style="padding: 8px 0; color: #1f2937;">${customerName}</td>
+                  </tr>
+                  <tr>
+                    <td style="padding: 12px 0 0 0; font-weight: bold; color: #374151; font-size: 18px;">Total Amount:</td>
+                    <td style="padding: 12px 0 0 0; color: #dc2626; font-size: 24px; font-weight: bold;">$${booking.total_amount}</td>
+                  </tr>
+                </table>
+              </div>
+              
+              <!-- Important Info -->
+              <div style="background: #fef3c7; padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b; margin-bottom: 25px;">
+                <h3 style="color: #92400e; margin: 0 0 15px 0; font-size: 18px;">📋 Important Information:</h3>
+                <ul style="color: #92400e; margin: 0; padding-left: 20px; line-height: 1.6;">
+                  <li>Please arrive 15 minutes before showtime</li>
+                  <li>Bring a valid ID for verification</li>
+                  <li>Your e-ticket will be sent separately</li>
+                  <li>No outside food or beverages allowed</li>
+                </ul>
+              </div>
+              
+              <!-- Footer -->
+              <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+                <p style="color: #64748b; font-size: 16px; margin: 10px 0;">Thank you for choosing QuickShow Cinema!</p>
+                <p style="color: #64748b; font-size: 18px; margin: 10px 0;">🍿 Enjoy your movie experience! 🎬</p>
+                <p style="color: #9ca3af; font-size: 14px; margin: 20px 0 0 0;">This is an automated confirmation email.</p>
+              </div>
+            </div>
           </div>
-          
-          <div style="padding: 30px; background: #f8fafc;">
-            <h2 style="color: #1e293b; margin-bottom: 20px;">Booking Details</h2>
-            
-            <div style="background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-              <p><strong>Booking Reference:</strong> ${booking.booking_reference}</p>
-              <p><strong>Movie:</strong> ${booking.showtimes.movies.title}</p>
-              <p><strong>Theater:</strong> ${booking.showtimes.theaters.name}</p>
-              <p><strong>Date:</strong> ${new Date(booking.showtimes.show_date).toLocaleDateString()}</p>
-              <p><strong>Time:</strong> ${booking.showtimes.show_time}</p>
-              <p><strong>Seats:</strong> ${Array.isArray(booking.seats) ? booking.seats.join(', ') : JSON.parse(booking.seats).join(', ')}</p>
-              <p><strong>Total Amount:</strong> $${booking.total_amount}</p>
-            </div>
-            
-            <div style="margin-top: 20px; padding: 15px; background: #dcfce7; border-radius: 8px;">
-              <p style="margin: 0; color: #166534;"><strong>Important:</strong> Please arrive 15 minutes before showtime and bring a valid ID.</p>
-            </div>
-            
-            <div style="text-align: center; margin-top: 30px;">
-              <p style="color: #64748b;">Thank you for choosing QuickShow Cinema!</p>
-              <p style="color: #64748b;">Enjoy your movie! 🍿</p>
-            </div>
-          </div>
-        </div>
+        </body>
+        </html>
       `
     };
 
-    console.log("Sending email to:", customerEmail);
-    console.log("Email data:", JSON.stringify(emailData, null, 2));
+    console.log("Sending email with data:", JSON.stringify(emailData, null, 2));
 
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
         "Accept": "application/json",
         "Content-Type": "application/json",
-        "api-key": BREVO_API_KEY!,
+        "api-key": BREVO_API_KEY,
       },
       body: JSON.stringify(emailData),
     });
@@ -139,9 +193,9 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const result = await response.json();
-    console.log("Email sent successfully:", result);
+    console.log("Booking confirmation email sent successfully:", result);
 
-    return new Response(JSON.stringify({ success: true, result }), {
+    return new Response(JSON.stringify({ success: true, result, emailSent: true }), {
       status: 200,
       headers: {
         "Content-Type": "application/json",
@@ -153,7 +207,8 @@ const handler = async (req: Request): Promise<Response> => {
     return new Response(
       JSON.stringify({ 
         error: error.message,
-        details: error.stack 
+        details: error.stack,
+        success: false
       }),
       {
         status: 500,

@@ -2,7 +2,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.50.0';
 
-const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY");
+const BREVO_API_KEY = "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";
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
@@ -25,7 +25,7 @@ const handler = async (req: Request): Promise<Response> => {
 
   try {
     const { bookingId }: TicketEmailRequest = await req.json();
-    console.log("Processing ticket email for:", bookingId);
+    console.log("Processing e-ticket email for:", bookingId);
 
     if (!BREVO_API_KEY) {
       console.error("BREVO_API_KEY is not configured");
@@ -61,10 +61,10 @@ const handler = async (req: Request): Promise<Response> => {
       throw new Error("Booking not found");
     }
 
-    console.log("Booking data for ticket:", booking);
+    console.log("Booking data for e-ticket:", booking);
 
     const customerEmail = booking.profiles.email;
-    const customerName = booking.profiles.full_name;
+    const customerName = booking.profiles.full_name || booking.profiles.email;
     const seats = Array.isArray(booking.seats) ? booking.seats : JSON.parse(booking.seats);
 
     if (!customerEmail) {
@@ -72,91 +72,144 @@ const handler = async (req: Request): Promise<Response> => {
       throw new Error("Customer email not found");
     }
 
+    console.log("Sending e-ticket to:", customerEmail);
+
     const generateQRCode = (text: string) => {
-      return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(text)}`;
+      return `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(text)}`;
     };
 
-    const qrCodeData = `QuickShow Ticket - ${booking.booking_reference} - ${booking.showtimes.movies.title} - ${booking.showtimes.show_date} ${booking.showtimes.show_time}`;
+    const qrCodeData = `QuickShow E-Ticket|${booking.booking_reference}|${booking.showtimes.movies.title}|${booking.showtimes.show_date}|${booking.showtimes.show_time}|${seats.join(',')}|${customerName}`;
     const qrCodeUrl = generateQRCode(qrCodeData);
 
     const emailData = {
       sender: {
         name: "QuickShow Cinema",
-        email: "noreply@quickshow.com"
+        email: "chandnijagwani2028@gmail.com"
       },
       to: [
         {
           email: customerEmail,
-          name: customerName || customerEmail
+          name: customerName
         }
       ],
-      subject: `Your Movie Ticket - ${booking.booking_reference}`,
+      subject: `🎫 Your E-Ticket - ${booking.booking_reference}`,
       htmlContent: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <div style="background: linear-gradient(135deg, #1e293b, #dc2626); padding: 30px; text-align: center;">
-            <h1 style="color: white; margin: 0; font-size: 24px;">🎬 QuickShow Cinema</h1>
-            <p style="color: white; margin: 10px 0 0 0;">Your Digital Ticket</p>
-          </div>
-          
-          <div style="padding: 30px; background: #f8fafc;">
-            <div style="background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: 2px dashed #dc2626;">
-              <div style="text-align: center; margin-bottom: 20px;">
-                <h2 style="color: #1e293b; margin: 0 0 10px 0;">${booking.showtimes.movies.title}</h2>
-                <p style="color: #64748b; margin: 0; font-size: 14px;">ADMIT ONE</p>
-              </div>
-              
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <div style="flex: 1;">
-                  <p style="margin: 5px 0;"><strong>Reference:</strong> ${booking.booking_reference}</p>
-                  <p style="margin: 5px 0;"><strong>Theater:</strong> ${booking.showtimes.theaters.name}</p>
-                  <p style="margin: 5px 0;"><strong>Date:</strong> ${new Date(booking.showtimes.show_date).toLocaleDateString()}</p>
-                  <p style="margin: 5px 0;"><strong>Time:</strong> ${booking.showtimes.show_time}</p>
-                  <p style="margin: 5px 0;"><strong>Seats:</strong> ${seats.join(', ')}</p>
-                  <p style="margin: 5px 0;"><strong>Customer:</strong> ${customerName || customerEmail}</p>
-                </div>
-                <div style="text-align: center; margin-left: 20px;">
-                  <img src="${qrCodeUrl}" alt="QR Code" style="width: 100px; height: 100px;" />
-                  <p style="font-size: 10px; margin: 5px 0 0 0; color: #64748b;">Scan for entry</p>
-                </div>
-              </div>
-              
-              <div style="border-top: 2px dashed #e2e8f0; padding-top: 15px; text-align: center;">
-                <p style="color: #dc2626; font-weight: bold; margin: 0;">Total Paid: $${booking.total_amount}</p>
-              </div>
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Your Movie E-Ticket</title>
+        </head>
+        <body style="margin: 0; padding: 0; font-family: Arial, sans-serif; background-color: #f5f5f5;">
+          <div style="max-width: 600px; margin: 0 auto; background-color: white;">
+            <!-- Header -->
+            <div style="background: linear-gradient(135deg, #1e293b, #dc2626); padding: 40px 30px; text-align: center;">
+              <h1 style="color: white; margin: 0; font-size: 28px; font-weight: bold;">🎬 QuickShow Cinema</h1>
+              <p style="color: white; margin: 15px 0 0 0; font-size: 18px;">Your Digital E-Ticket</p>
             </div>
             
-            <div style="margin-top: 20px; padding: 15px; background: #fef3c7; border-radius: 8px; border-left: 4px solid #f59e0b;">
-              <h3 style="color: #92400e; margin: 0 0 10px 0; font-size: 16px;">Important Information:</h3>
-              <ul style="color: #92400e; margin: 0; padding-left: 20px; font-size: 14px;">
-                <li>Please arrive 15 minutes before showtime</li>
-                <li>Bring a valid ID for verification</li>
-                <li>Present this ticket (digital or printed) at the theater</li>
-                <li>No outside food or beverages allowed</li>
-              </ul>
-            </div>
-            
-            <div style="text-align: center; margin-top: 30px;">
-              <p style="color: #64748b;">Thank you for choosing QuickShow Cinema!</p>
-              <p style="color: #64748b;">🍿 Enjoy your movie experience! 🎬</p>
+            <!-- E-Ticket -->
+            <div style="padding: 30px;">
+              <div style="background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); border: 3px dashed #dc2626; position: relative;">
+                
+                <!-- Movie Title -->
+                <div style="text-align: center; margin-bottom: 25px; padding-bottom: 20px; border-bottom: 2px dashed #e5e7eb;">
+                  <h2 style="color: #1e293b; margin: 0 0 10px 0; font-size: 24px; font-weight: bold;">${booking.showtimes.movies.title}</h2>
+                  <p style="color: #64748b; margin: 0; font-size: 16px; text-transform: uppercase; letter-spacing: 1px;">🎫 ADMIT ONE 🎫</p>
+                </div>
+                
+                <!-- Ticket Details -->
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 25px;">
+                  <div style="flex: 1; padding-right: 20px;">
+                    <table style="width: 100%; border-collapse: collapse;">
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">REFERENCE:</td>
+                        <td style="padding: 6px 0; color: #1f2937; font-size: 16px; font-weight: bold;">${booking.booking_reference}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">THEATER:</td>
+                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${booking.showtimes.theaters.name}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">LOCATION:</td>
+                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${booking.showtimes.theaters.location}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">DATE:</td>
+                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${new Date(booking.showtimes.show_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">TIME:</td>
+                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px; font-weight: bold;">${booking.showtimes.show_time}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">SEATS:</td>
+                        <td style="padding: 6px 0; color: #dc2626; font-size: 16px; font-weight: bold;">${seats.join(', ')}</td>
+                      </tr>
+                      <tr>
+                        <td style="padding: 6px 0; font-weight: bold; color: #374151; font-size: 14px;">CUSTOMER:</td>
+                        <td style="padding: 6px 0; color: #1f2937; font-size: 14px;">${customerName}</td>
+                      </tr>
+                    </table>
+                  </div>
+                  
+                  <!-- QR Code -->
+                  <div style="text-align: center; margin-left: 20px;">
+                    <img src="${qrCodeUrl}" alt="QR Code" style="width: 120px; height: 120px; border: 2px solid #e5e7eb; border-radius: 8px;" />
+                    <p style="font-size: 12px; margin: 8px 0 0 0; color: #64748b; font-weight: bold;">SCAN FOR ENTRY</p>
+                  </div>
+                </div>
+                
+                <!-- Total Amount -->
+                <div style="border-top: 2px dashed #e5e7eb; padding-top: 20px; text-align: center;">
+                  <p style="color: #dc2626; font-weight: bold; margin: 0; font-size: 20px;">TOTAL PAID: $${booking.total_amount}</p>
+                </div>
+                
+                <!-- Ticket Number -->
+                <div style="position: absolute; top: 15px; right: 15px; background: #dc2626; color: white; padding: 5px 10px; border-radius: 4px; font-size: 12px; font-weight: bold;">
+                  TICKET #${booking.booking_reference.split('-').pop()}
+                </div>
+              </div>
+              
+              <!-- Instructions -->
+              <div style="margin-top: 25px; background: #fef3c7; padding: 20px; border-radius: 8px; border-left: 4px solid #f59e0b;">
+                <h3 style="color: #92400e; margin: 0 0 15px 0; font-size: 16px;">📱 How to Use Your E-Ticket:</h3>
+                <ul style="color: #92400e; margin: 0; padding-left: 20px; line-height: 1.6; font-size: 14px;">
+                  <li>Show this email or the QR code at the theater entrance</li>
+                  <li>Arrive 15 minutes before showtime</li>
+                  <li>Bring a valid ID that matches the booking name</li>
+                  <li>Keep your phone charged or print this email</li>
+                </ul>
+              </div>
+              
+              <!-- Footer -->
+              <div style="text-align: center; margin-top: 30px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+                <p style="color: #64748b; font-size: 16px; margin: 10px 0;">Thank you for choosing QuickShow Cinema!</p>
+                <p style="color: #64748b; font-size: 18px; margin: 10px 0;">🍿 Enjoy your movie! 🎬</p>
+                <p style="color: #9ca3af; font-size: 12px; margin: 20px 0 0 0;">This e-ticket is valid only for the specified show. Please do not share screenshots.</p>
+              </div>
             </div>
           </div>
-        </div>
+        </body>
+        </html>
       `
     };
 
-    console.log("Sending ticket email to:", customerEmail);
+    console.log("Sending e-ticket email with data:", JSON.stringify(emailData, null, 2));
 
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
         "Accept": "application/json",
         "Content-Type": "application/json",
-        "api-key": BREVO_API_KEY!,
+        "api-key": BREVO_API_KEY,
       },
       body: JSON.stringify(emailData),
     });
 
     console.log("Brevo response status:", response.status);
+    console.log("Brevo response headers:", Object.fromEntries(response.headers.entries()));
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -165,9 +218,9 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const result = await response.json();
-    console.log("Ticket email sent successfully:", result);
+    console.log("E-ticket email sent successfully:", result);
 
-    return new Response(JSON.stringify({ success: true, result }), {
+    return new Response(JSON.stringify({ success: true, result, emailSent: true }), {
       status: 200,
       headers: {
         "Content-Type": "application/json",
@@ -179,7 +232,8 @@ const handler = async (req: Request): Promise<Response> => {
     return new Response(
       JSON.stringify({ 
         error: error.message,
-        details: error.stack 
+        details: error.stack,
+        success: false
       }),
       {
         status: 500,
