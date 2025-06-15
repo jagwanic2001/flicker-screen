@@ -1,87 +1,83 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Star, Search, Filter } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
+
+interface Movie {
+  id: string;
+  title: string;
+  year: number;
+  genres: string[];
+  duration: number;
+  rating: number;
+  image: string;
+  description: string;
+  price: number;
+}
 
 const Movies = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedGenre, setSelectedGenre] = useState("All");
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const movies = [
-    {
-      id: 1,
-      title: "The Accountant²",
-      year: "2025",
-      genres: ["Crime", "Thriller", "Action"],
-      duration: "2h 13m",
-      rating: 7.1,
-      image: "/placeholder.svg",
-      description: "When an old acquaintance is murdered, Wolff is compelled to solve the case."
-    },
-    {
-      id: 2,
-      title: "A Minecraft Movie",
-      year: "2025",
-      genres: ["Family", "Comedy", "Adventure"],
-      duration: "1h 41m",
-      rating: 6.5,
-      image: "/placeholder.svg",
-      description: "An adventure in the pixelated world of Minecraft."
-    },
-    {
-      id: 3,
-      title: "How to Train Your Dragon",
-      year: "2025",
-      genres: ["Action", "Family", "Animation"],
-      duration: "2h 5m",
-      rating: 7.6,
-      image: "/placeholder.svg",
-      description: "The epic conclusion to the beloved dragon saga."
-    },
-    {
-      id: 4,
-      title: "Mission: Impossible - The Final...",
-      year: "2025",
-      genres: ["Action", "Adventure", "Thriller"],
-      duration: "2h 50m",
-      rating: 7.2,
-      image: "/placeholder.svg",
-      description: "Ethan Hunt's most dangerous mission yet."
-    },
-    {
-      id: 5,
-      title: "Avatar: The Way of Water",
-      year: "2024",
-      genres: ["Sci-Fi", "Adventure", "Action"],
-      duration: "3h 12m",
-      rating: 8.1,
-      image: "/placeholder.svg",
-      description: "Jake Sully and his family navigate the dangerous waters of Pandora."
-    },
-    {
-      id: 6,
-      title: "Black Panther: Wakanda Forever",
-      year: "2024",
-      genres: ["Action", "Adventure", "Sci-Fi"],
-      duration: "2h 41m",
-      rating: 7.8,
-      image: "/placeholder.svg",
-      description: "The kingdom of Wakanda fights to protect their nation."
-    }
-  ];
+  useEffect(() => {
+    const fetchMovies = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("movies")
+          .select("*")
+          .eq("status", "now_showing");
+
+        if (error) throw error;
+
+        const transformedMovies = data?.map(movie => ({
+          id: movie.id,
+          title: movie.title,
+          year: new Date(movie.release_date).getFullYear(),
+          genres: movie.genre.split(", "),
+          duration: movie.duration,
+          rating: movie.rating || 0,
+          image: movie.poster_url || "/placeholder.svg",
+          description: movie.description || "No description available.",
+          price: movie.price
+        })) || [];
+
+        setMovies(transformedMovies);
+      } catch (error) {
+        console.error("Error fetching movies:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMovies();
+  }, []);
 
   const genres = ["All", "Action", "Adventure", "Comedy", "Crime", "Family", "Sci-Fi", "Thriller", "Animation"];
 
   const filteredMovies = movies.filter(movie => {
     const matchesSearch = movie.title.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesGenre = selectedGenre === "All" || movie.genres.includes(selectedGenre);
+    const matchesGenre = selectedGenre === "All" || movie.genres.some(genre => genre.includes(selectedGenre));
     return matchesSearch && matchesGenre;
   });
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <Navbar />
+        <div className="pt-32 px-8 md:px-16 lg:px-24 pb-16">
+          <div className="text-white text-center">Loading movies...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
@@ -159,11 +155,11 @@ const Movies = () => {
                 </p>
                 
                 <p className="text-gray-400 text-sm mb-4">
-                  {movie.duration}
+                  {Math.floor(movie.duration / 60)}h {movie.duration % 60}m
                 </p>
                 
                 <div className="flex justify-between items-center">
-                  <Link to={`/movie/${movie.id}`}>
+                  <Link to={`/booking/${movie.id}`}>
                     <Button 
                       size="sm" 
                       className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"

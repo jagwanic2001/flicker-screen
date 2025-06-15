@@ -1,48 +1,93 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Star, Clock, Calendar, Heart, Play } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { format } from "date-fns";
 import Navbar from "@/components/Navbar";
+
+interface Movie {
+  id: string;
+  title: string;
+  year: number;
+  genres: string[];
+  duration: number;
+  rating: number;
+  image: string;
+  description: string;
+  price: number;
+}
 
 const MovieDetails = () => {
   const { id } = useParams();
-  const [selectedDate, setSelectedDate] = useState("2025-11-12");
+  const [selectedDate, setSelectedDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [movie, setMovie] = useState<Movie | null>(null);
+  const [loading, setLoading] = useState(true);
   
-  // Mock movie data - in real app this would come from API
-  const movie = {
-    id: 1,
-    title: "The Accountant²",
-    year: "2025",
-    genres: ["Crime", "Thriller", "Action"],
-    duration: "2h 13m",
-    rating: 7.1,
-    language: "ENGLISH",
-    image: "/placeholder.svg",
-    description: "When an old acquaintance is murdered, Wolff is compelled to solve the case. Realizing more extreme measures are necessary, Wolff recruits his estranged and highly lethal brother, Brax, to help. In partnership with Marybeth Medina, they uncover a deadly conspiracy, becoming targets of a ruthless network of killers who will stop at nothing to keep their secrets buried.",
-    cast: [
-      { name: "Ben Affleck", character: "Christian Wolff" },
-      { name: "Jon Bernthal", character: "Brax" },
-      { name: "Cynthia Addai-Robinson", character: "Marybeth Medina" },
-      { name: "J.K. Simmons", character: "Ray King" },
-      { name: "Allison Robertson", character: "Agent King" },
-      { name: "Alison Wright", character: "Rita Blackwater" }
-    ]
-  };
+  useEffect(() => {
+    const fetchMovie = async () => {
+      if (!id) return;
+      
+      try {
+        const { data, error } = await supabase
+          .from("movies")
+          .select("*")
+          .eq("id", id)
+          .single();
+
+        if (error) throw error;
+
+        setMovie({
+          id: data.id,
+          title: data.title,
+          year: new Date(data.release_date).getFullYear(),
+          genres: data.genre.split(", "),
+          duration: data.duration,
+          rating: data.rating || 0,
+          image: data.poster_url || "/placeholder.svg",
+          description: data.description || "No description available.",
+          price: data.price
+        });
+      } catch (error) {
+        console.error("Error fetching movie:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMovie();
+  }, [id]);
 
   const dates = [
-    { date: "2025-06-10", day: "10", month: "Jun" },
-    { date: "2025-11-11", day: "11", month: "Nov" },
-    { date: "2025-11-12", day: "12", month: "Nov" }
+    { date: format(new Date(), "yyyy-MM-dd"), day: format(new Date(), "dd"), month: format(new Date(), "MMM") },
+    { date: format(new Date(Date.now() + 86400000), "yyyy-MM-dd"), day: format(new Date(Date.now() + 86400000), "dd"), month: format(new Date(Date.now() + 86400000), "MMM") },
+    { date: format(new Date(Date.now() + 172800000), "yyyy-MM-dd"), day: format(new Date(Date.now() + 172800000), "dd"), month: format(new Date(Date.now() + 172800000), "MMM") }
   ];
 
-  const showtimes = [
-    { time: "02:30 PM", available: true },
-    { time: "05:30 PM", available: true },
-    { time: "08:30 PM", available: false }
-  ];
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <Navbar />
+        <div className="pt-32 px-8 md:px-16 lg:px-24 pb-16">
+          <div className="text-white text-center">Loading...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!movie) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <Navbar />
+        <div className="pt-32 px-8 md:px-16 lg:px-24 pb-16">
+          <div className="text-white text-center">Movie not found.</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
@@ -69,7 +114,7 @@ const MovieDetails = () => {
           <div className="lg:col-span-2 space-y-8">
             <div>
               <Badge variant="destructive" className="mb-4 bg-red-600 hover:bg-red-700">
-                {movie.language}
+                NOW SHOWING
               </Badge>
               <h1 className="text-4xl md:text-5xl font-bold text-white mb-4">
                 {movie.title}
@@ -83,12 +128,14 @@ const MovieDetails = () => {
               <div className="flex flex-wrap gap-4 text-gray-300 mb-6">
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4" />
-                  <span>{movie.duration}</span>
+                  <span>{Math.floor(movie.duration / 60)}h {movie.duration % 60}m</span>
                 </div>
                 <span>•</span>
                 <span>{movie.genres.join(", ")}</span>
                 <span>•</span>
                 <span>{movie.year}</span>
+                <span>•</span>
+                <span>${movie.price} per ticket</span>
               </div>
               
               <p className="text-gray-300 text-lg leading-relaxed mb-8">
@@ -105,22 +152,6 @@ const MovieDetails = () => {
                   <Heart className="w-5 h-5 mr-2" />
                   Add to Favorites
                 </Button>
-              </div>
-            </div>
-
-            {/* Cast */}
-            <div>
-              <h2 className="text-2xl font-bold text-white mb-6">Your Favorite Cast</h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                {movie.cast.map((actor, index) => (
-                  <div key={index} className="text-center">
-                    <div className="w-16 h-16 bg-gradient-to-br from-slate-600 to-slate-800 rounded-full mx-auto mb-2 flex items-center justify-center">
-                      <span className="text-slate-400 text-xs">Photo</span>
-                    </div>
-                    <p className="text-white text-sm font-medium">{actor.name}</p>
-                    <p className="text-gray-400 text-xs">{actor.character}</p>
-                  </div>
-                ))}
               </div>
             </div>
 
@@ -160,33 +191,6 @@ const MovieDetails = () => {
                 </Link>
               </div>
             </Card>
-          </div>
-        </div>
-
-        {/* You May Also Like */}
-        <div className="mt-16">
-          <h2 className="text-3xl font-bold text-white mb-8">You May Also Like</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            {/* Similar movies would be rendered here */}
-            {[1, 2, 3, 4].map((item) => (
-              <Card key={item} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300 hover:scale-105 overflow-hidden">
-                <div className="aspect-[3/4] bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center">
-                  <span className="text-slate-400 text-sm">Movie Poster</span>
-                </div>
-                <CardContent className="p-4">
-                  <h4 className="text-white font-medium mb-2">Movie Title</h4>
-                  <div className="flex justify-between items-center">
-                    <Button size="sm" className="bg-red-600 hover:bg-red-700 text-white rounded-full px-4">
-                      Buy Tickets
-                    </Button>
-                    <div className="flex items-center gap-1 text-yellow-400">
-                      <Star className="w-4 h-4 fill-current" />
-                      <span className="text-sm">7.6</span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
           </div>
         </div>
       </div>

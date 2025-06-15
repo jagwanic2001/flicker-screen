@@ -1,65 +1,75 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Search, Star } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
 
+interface Movie {
+  id: string;
+  title: string;
+  year: number;
+  genres: string[];
+  duration: number;
+  rating: number;
+  image: string;
+  description: string;
+}
+
 const Index = () => {
-  const [searchTerm, setSearchTerm] = useState("");
+  const [featuredMovie, setFeaturedMovie] = useState<Movie | null>(null);
+  const [nowShowing, setNowShowing] = useState<Movie[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const featuredMovie = {
-    id: 1,
-    title: "Guardians of the Galaxy",
-    subtitle: "Marvel Studios",
-    description: "In a post-apocalyptic world where cities ride on wheels and consume each other to survive, two people meet in London and try to stop a conspiracy.",
-    year: "2018",
-    duration: "2h 8m",
-    genres: ["Action", "Adventure", "Sci-Fi"],
-    rating: 8.5,
-    image: "/placeholder.svg"
-  };
+  useEffect(() => {
+    const fetchMovies = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("movies")
+          .select("*")
+          .eq("status", "now_showing")
+          .limit(5);
 
-  const nowShowing = [
-    {
-      id: 1,
-      title: "The Accountant²",
-      year: "2025",
-      genres: ["Crime", "Thriller"],
-      duration: "2h 13m",
-      rating: 7.1,
-      image: "/placeholder.svg"
-    },
-    {
-      id: 2,
-      title: "A Minecraft Movie",
-      year: "2025",
-      genres: ["Family", "Comedy"],
-      duration: "1h 41m",
-      rating: 6.5,
-      image: "/placeholder.svg"
-    },
-    {
-      id: 3,
-      title: "How to Train Your Dragon",
-      year: "2025",
-      genres: ["Action", "Family"],
-      duration: "2h 5m",
-      rating: 7.6,
-      image: "/placeholder.svg"
-    },
-    {
-      id: 4,
-      title: "Mission: Impossible - The Final...",
-      year: "2025",
-      genres: ["Action", "Adventure"],
-      duration: "2h 50m",
-      rating: 7.2,
-      image: "/placeholder.svg"
-    }
-  ];
+        if (error) throw error;
+
+        const transformedMovies = data?.map(movie => ({
+          id: movie.id,
+          title: movie.title,
+          year: new Date(movie.release_date).getFullYear(),
+          genres: movie.genre.split(", "),
+          duration: movie.duration,
+          rating: movie.rating || 0,
+          image: movie.poster_url || "/placeholder.svg",
+          description: movie.description || "No description available."
+        })) || [];
+
+        if (transformedMovies.length > 0) {
+          setFeaturedMovie(transformedMovies[0]);
+          setNowShowing(transformedMovies.slice(1));
+        }
+      } catch (error) {
+        console.error("Error fetching movies:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchMovies();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <Navbar />
+        <div className="pt-20 px-8 md:px-16 lg:px-24">
+          <div className="text-white text-center">Loading...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
@@ -76,34 +86,40 @@ const Index = () => {
         ></div>
         
         <div className="relative z-20 max-w-2xl text-white">
-          <div className="mb-4">
-            <Badge variant="destructive" className="mb-4 bg-red-600 hover:bg-red-700">
-              MARVEL STUDIOS
-            </Badge>
-          </div>
-          
-          <h1 className="text-5xl md:text-7xl font-bold mb-6 leading-tight">
-            {featuredMovie.title}
-          </h1>
-          
-          <div className="flex items-center gap-4 mb-6 text-gray-300">
-            <span>{featuredMovie.genres.join(" | ")}</span>
-            <span>📅 {featuredMovie.year}</span>
-            <span>⏱️ {featuredMovie.duration}</span>
-          </div>
-          
-          <p className="text-lg text-gray-300 mb-8 leading-relaxed">
-            {featuredMovie.description}
-          </p>
-          
-          <div className="flex gap-4">
-            <Button 
-              size="lg" 
-              className="bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-full text-lg font-semibold transition-all duration-300 hover:scale-105"
-            >
-              Explore Movies →
-            </Button>
-          </div>
+          {featuredMovie && (
+            <>
+              <div className="mb-4">
+                <Badge variant="destructive" className="mb-4 bg-red-600 hover:bg-red-700">
+                  FEATURED
+                </Badge>
+              </div>
+              
+              <h1 className="text-5xl md:text-7xl font-bold mb-6 leading-tight">
+                {featuredMovie.title}
+              </h1>
+              
+              <div className="flex items-center gap-4 mb-6 text-gray-300">
+                <span>{featuredMovie.genres.join(" | ")}</span>
+                <span>📅 {featuredMovie.year}</span>
+                <span>⏱️ {Math.floor(featuredMovie.duration / 60)}h {featuredMovie.duration % 60}m</span>
+              </div>
+              
+              <p className="text-lg text-gray-300 mb-8 leading-relaxed">
+                {featuredMovie.description}
+              </p>
+              
+              <div className="flex gap-4">
+                <Link to="/movies">
+                  <Button 
+                    size="lg" 
+                    className="bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-full text-lg font-semibold transition-all duration-300 hover:scale-105"
+                  >
+                    Explore Movies →
+                  </Button>
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -131,16 +147,18 @@ const Index = () => {
                   {movie.title}
                 </h3>
                 <p className="text-gray-400 text-sm mb-3">
-                  {movie.year} • {movie.genres.join(" | ")} • {movie.duration}
+                  {movie.year} • {movie.genres.join(" | ")} • {Math.floor(movie.duration / 60)}h {movie.duration % 60}m
                 </p>
                 
                 <div className="flex justify-between items-center mb-4">
-                  <Button 
-                    size="sm" 
-                    className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"
-                  >
-                    Buy Tickets
-                  </Button>
+                  <Link to={`/booking/${movie.id}`}>
+                    <Button 
+                      size="sm" 
+                      className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"
+                    >
+                      Buy Tickets
+                    </Button>
+                  </Link>
                   <div className="flex items-center gap-1 text-yellow-400">
                     <Star className="w-4 h-4 fill-current" />
                     <span className="text-sm font-medium">{movie.rating}</span>

@@ -50,7 +50,7 @@ const SeatSelection = () => {
   
   const [movie, setMovie] = useState<Movie | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date>(
-    dateParam ? new Date(dateParam.replace(/-/g, "/")) : new Date()
+    dateParam ? new Date(dateParam) : new Date()
   );
   const [showtimes, setShowtimes] = useState<Showtime[]>([]);
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null);
@@ -69,12 +69,25 @@ const SeatSelection = () => {
       setShowtimes([]);
       setSelectedShowtime(null);
 
+      if (!movieId) {
+        console.error("No movie ID provided");
+        toast({
+          title: "Invalid Movie ID",
+          description: "Could not fetch data. No movie ID provided.",
+          variant: "destructive",
+        });
+        setMovie(null);
+        setLoading(false);
+        return;
+      }
+
+      // Check if movieId is a valid UUID
       const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-      if (!movieId || !uuidRegex.test(movieId)) {
+      if (!uuidRegex.test(movieId)) {
         console.error("Invalid movie ID format:", movieId);
         toast({
           title: "Invalid Movie ID",
-          description: "Could not fetch data. The movie ID in the URL is not valid.",
+          description: "The movie ID format is not valid. Please select a movie from the movies page.",
           variant: "destructive",
         });
         setMovie(null);
@@ -82,6 +95,7 @@ const SeatSelection = () => {
         return;
       }
       
+      // Fetch movie data if not already loaded or if different movie
       if (!movie || movie.id !== movieId) {
         const { data: movieData, error: movieError } = await supabase
           .from("movies")
@@ -211,6 +225,7 @@ const SeatSelection = () => {
   const handleDateChange = (date: Date | undefined) => {
     if (date) {
       setSelectedDate(date);
+      setSelectedSeats([]); // Clear selected seats when date changes
       navigate(`/booking/${movieId}/${format(date, "yyyy-MM-dd")}`, { replace: true });
     }
   };
@@ -231,7 +246,15 @@ const SeatSelection = () => {
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
         <Navbar />
         <div className="pt-20 px-8 md:px-16 lg:px-24">
-          <div className="text-white text-center">Invalid movie ID. Please check the URL or go back to select a movie.</div>
+          <div className="text-white text-center">
+            <h2 className="text-2xl font-bold mb-4">Movie Not Found</h2>
+            <p className="mb-6">The movie you're looking for could not be found. Please select a movie from our collection.</p>
+            <Link to="/movies">
+              <Button className="bg-red-600 hover:bg-red-700">
+                Browse Movies
+              </Button>
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -249,23 +272,26 @@ const SeatSelection = () => {
                   {movie.title}
                 </CardTitle>
               )}
-               <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant={"outline"} className="w-full md:w-[280px] justify-start text-left font-normal bg-slate-700 border-slate-600 text-white hover:bg-slate-600">
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {selectedDate ? format(selectedDate, "PPP") : <span>Pick a date</span>}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0 bg-slate-800 border-slate-700 text-white" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={selectedDate}
-                    onSelect={handleDateChange}
-                    initialFocus
-                    className="[&_button]:text-white"
-                  />
-                </PopoverContent>
-              </Popover>
+              <div className="flex flex-col md:flex-row gap-4 items-start md:items-center">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant={"outline"} className="w-full md:w-[280px] justify-start text-left font-normal bg-slate-700 border-slate-600 text-white hover:bg-slate-600">
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {selectedDate ? format(selectedDate, "PPP") : <span>Pick a date</span>}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0 bg-slate-800 border-slate-700 text-white" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={selectedDate}
+                      onSelect={handleDateChange}
+                      initialFocus
+                      className="p-3 pointer-events-auto [&_button]:text-white [&_button:hover]:bg-slate-700 [&_[aria-selected]]:bg-red-600 [&_[aria-selected]:hover]:bg-red-700"
+                      disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
             </CardHeader>
             {selectedShowtime && (
               <CardContent>
