@@ -31,7 +31,7 @@ const BookingAI = () => {
     {
       id: "1",
       role: "assistant",
-      content: "Hello! I'm your QuickShow Cinema AI assistant. I can help you book tickets, check your upcoming bookings, cancel reservations, and answer questions about movies and showtimes. What would you like to do today?",
+      content: "Hello! I'm your QuickShow Cinema AI assistant. I can help you book tickets, check your upcoming bookings, cancel reservations by movie name, and answer questions about movies and showtimes. What would you like to do today?",
       timestamp: new Date(),
     },
   ]);
@@ -151,12 +151,21 @@ const BookingAI = () => {
           body: { bookingId: booking.id }
         });
       } catch (emailError) {
-        console.error("Email error:", emailError);
+        console.error("Confirmation email error:", emailError);
+      }
+
+      // Send e-ticket email
+      try {
+        await supabase.functions.invoke('send-ticket-email', {
+          body: { bookingId: booking.id }
+        });
+      } catch (ticketError) {
+        console.error("E-ticket email error:", ticketError);
       }
 
       toast({
         title: "Booking Confirmed!",
-        description: `Your tickets for ${bookingSuggestion.movie} have been booked. Confirmation email sent!`,
+        description: `Your tickets for ${bookingSuggestion.movie} have been booked. Confirmation and e-ticket emails sent!`,
       });
 
       setBookingSuggestion(null);
@@ -164,7 +173,7 @@ const BookingAI = () => {
       const successMessage: Message = {
         id: Date.now().toString(),
         role: "assistant",
-        content: `Great! I've successfully booked your tickets for ${bookingSuggestion.movie}. Your booking reference is ${booking.booking_reference}. You can view and manage your booking in the "My Bookings" section.`,
+        content: `Great! I've successfully booked your tickets for ${bookingSuggestion.movie}. Your booking reference is ${booking.booking_reference}. I've sent you both a confirmation email and your e-tickets. You can also view and manage your booking in the "My Bookings" section.`,
         timestamp: new Date(),
       };
 
@@ -292,7 +301,7 @@ const BookingAI = () => {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={handleKeyPress}
-            placeholder="Ask me about movies, bookings, or anything else..."
+            placeholder="Ask me about movies, bookings, or say 'cancel [movie name]' to cancel..."
             className="flex-1 bg-slate-700 border-slate-600 text-white"
             disabled={isLoading}
           />

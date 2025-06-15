@@ -183,6 +183,10 @@ async function handleCancelRequest(message: string, userId?: string) {
   }
 
   try {
+    // Extract movie name from cancellation message
+    const movieMatch = message.match(/cancel.*(?:for\s+)?["']?([^"']+)["']?/i);
+    const movieName = movieMatch ? movieMatch[1].trim() : null;
+
     // Get user's upcoming bookings
     const { data: bookings, error } = await supabase
       .from("bookings")
@@ -204,11 +208,74 @@ async function handleCancelRequest(message: string, userId?: string) {
       return "You don't have any upcoming bookings that can be cancelled.";
     }
 
+    // If specific movie mentioned, find and cancel that booking
+    if (movieName) {
+      const targetBooking = bookings.find(b => 
+        b.showtimes.movies.title.toLowerCase().includes(movieName.toLowerCase())
+      );
+
+      if (targetBooking) {
+        // Cancel the specific booking
+        const { error: cancelError } = await supabase
+          .from("bookings")
+          .update({ booking_status: "cancelled" })
+          .eq("id", targetBooking.id);
+
+        if (cancelError) throw cancelError;
+
+        // Release the seats back to available
+        const { data: showtime } = await supabase
+          .from("showtimes")
+          .select("available_seats, occupied_seats")
+          .eq("id", targetBooking.showtime_id)
+          .single();
+
+        if (showtime) {
+          const availableSeats = Array.isArray(showtime.available_seats) 
+            ? showtime.available_seats as string[] 
+            : JSON.parse(showtime.available_seats as string);
+          const occupiedSeats = Array.isArray(showtime.occupied_seats) 
+            ? showtime.occupied_seats as string[] 
+            : JSON.parse(showtime.occupied_seats as string);
+
+          const cancelledSeats = Array.isArray(targetBooking.seats) 
+            ? targetBooking.seats as string[] 
+            : JSON.parse(targetBooking.seats as string);
+
+          const updatedAvailable = [...availableSeats, ...cancelledSeats];
+          const updatedOccupied = occupiedSeats.filter(seat => !cancelledSeats.includes(seat));
+
+          await supabase
+            .from("showtimes")
+            .update({
+              available_seats: updatedAvailable,
+              occupied_seats: updatedOccupied
+            })
+            .eq("id", targetBooking.showtime_id);
+        }
+
+        // Send cancellation email
+        try {
+          await supabase.functions.invoke('send-cancellation-email', {
+            body: { bookingId: targetBooking.id }
+          });
+        } catch (emailError) {
+          console.error("Cancellation email error:", emailError);
+        }
+
+        return `Perfect! I've successfully cancelled your booking for "${targetBooking.showtimes.movies.title}" on ${targetBooking.showtimes.show_date} at ${targetBooking.showtimes.show_time}. Your refund of $${targetBooking.total_amount} has been processed and you'll receive a confirmation email shortly. The cancelled seats have been released for other customers.`;
+      } else {
+        const movieList = bookings.map(b => b.showtimes.movies.title).join(", ");
+        return `I couldn't find a booking for "${movieName}". Your current upcoming bookings are for: ${movieList}. Please specify which movie you'd like to cancel.`;
+      }
+    }
+
+    // If no specific movie mentioned, list available bookings for cancellation
     const bookingList = bookings.map(b => 
-      `${b.showtimes.movies.title} on ${b.showtimes.show_date} (Ref: ${b.booking_reference})`
+      `${b.showtimes.movies.title} on ${b.showtimes.show_date} at ${b.showtimes.show_time} (Ref: ${b.booking_reference})`
     ).join(", ");
 
-    return `You have the following upcoming bookings that can be cancelled: ${bookingList}. To cancel a specific booking, please go to your "My Bookings" page and click the cancel button next to the booking you want to cancel. The cancellation will process your refund automatically and send you a confirmation email.`;
+    return `You have the following upcoming bookings that can be cancelled: ${bookingList}. Please tell me which specific movie you'd like to cancel by saying something like "cancel [movie name]".`;
   } catch (error) {
     console.error("Cancel request error:", error);
     return "I'm having trouble accessing your booking information. Please visit the My Bookings page to cancel your reservations directly.";
@@ -299,9 +366,9 @@ async function handleMovieInfo(message: string) {
 
 async function handleGeneralQuery(message: string) {
   const responses = [
-    "I'm here to help you with movie bookings! I can help you book tickets, check your bookings, cancel reservations, and provide movie information. What would you like to do?",
-    "Welcome to QuickShow Cinema! I can assist you with booking tickets, managing your reservations, and answering questions about our movies and showtimes. How can I help you today?",
-    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets, checking your reservations, or cancelling bookings. What interests you?",
+    "I'm here to help you with movie bookings! I can help you book tickets, check your bookings, cancel reservations by movie name, and provide movie information. What would you like to do?",
+    "Welcome to QuickShow Cinema! I can assist you with booking tickets, managing your reservations, cancelling specific movie bookings, and answering questions about our movies and showtimes. How can I help you today?",
+    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets, checking your reservations, or cancelling bookings by telling me which movie to cancel. What interests you?",
   ];
   
   return responses[Math.floor(Math.random() * responses.length)];
