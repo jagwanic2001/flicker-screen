@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -320,16 +321,17 @@ Thank you for choosing QuickShow Cinema!
     });
   };
 
-  const upcomingBookings = bookings.filter(booking => 
-    booking.booking_status === "confirmed" && 
-    new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`) > new Date()
-  );
+  // Filter bookings based on current date and status
+  const now = new Date();
+  const upcomingBookings = bookings.filter(booking => {
+    const showDateTime = new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`);
+    return booking.booking_status !== "cancelled" && showDateTime > now;
+  });
   
-  const pastBookings = bookings.filter(booking => 
-    booking.booking_status === "completed" || 
-    booking.booking_status === "cancelled" ||
-    new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`) <= new Date()
-  );
+  const pastBookings = bookings.filter(booking => {
+    const showDateTime = new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`);
+    return booking.booking_status === "cancelled" || showDateTime <= now;
+  });
 
   const currentBookings = activeTab === "upcoming" ? upcomingBookings : pastBookings;
 
@@ -366,7 +368,7 @@ Thank you for choosing QuickShow Cinema!
                 : "border-slate-600 text-gray-300 hover:bg-slate-700"
             }`}
           >
-            Upcoming
+            Upcoming ({upcomingBookings.length})
           </Button>
           <Button
             variant={activeTab === "past" ? "default" : "outline"}
@@ -377,88 +379,101 @@ Thank you for choosing QuickShow Cinema!
                 : "border-slate-600 text-gray-300 hover:bg-slate-700"
             }`}
           >
-            Past Bookings
+            Past Bookings ({pastBookings.length})
           </Button>
         </div>
 
         {/* Bookings List */}
         <div className="space-y-6">
-          {currentBookings.map((booking) => (
-            <Card key={booking.id} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300">
-              <CardContent className="p-6">
-                <div className="flex flex-col md:flex-row gap-6">
-                  {/* Movie Poster */}
-                  <div className="w-24 h-32 flex-shrink-0">
-                    <img 
-                      src={booking.showtimes.movies.poster_url || '/placeholder.svg'} 
-                      alt={booking.showtimes.movies.title}
-                      className="w-full h-full object-cover rounded-lg"
-                    />
-                  </div>
+          {currentBookings.map((booking) => {
+            const showDateTime = new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`);
+            const isUpcoming = showDateTime > now && booking.booking_status !== "cancelled";
+            const canCancel = isUpcoming && booking.booking_status === "confirmed";
+            
+            return (
+              <Card key={booking.id} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300">
+                <CardContent className="p-6">
+                  <div className="flex flex-col md:flex-row gap-6">
+                    {/* Movie Poster */}
+                    <div className="w-24 h-32 flex-shrink-0">
+                      <img 
+                        src={booking.showtimes.movies.poster_url || '/placeholder.svg'} 
+                        alt={booking.showtimes.movies.title}
+                        className="w-full h-full object-cover rounded-lg"
+                      />
+                    </div>
 
-                  {/* Booking Details */}
-                  <div className="flex-1 space-y-4">
-                    <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-                      <div>
-                        <h3 className="text-xl font-bold text-white mb-2">{booking.showtimes.movies.title}</h3>
-                        <p className="text-gray-400 mb-3">{formatDuration(booking.showtimes.movies.duration)}</p>
-                        
-                        <div className="flex flex-col gap-2 text-sm text-gray-300">
-                          <div className="flex items-center gap-2">
-                            <Calendar className="w-4 h-4" />
-                            <span>{formatDate(booking.showtimes.show_date, booking.showtimes.show_time)}</span>
+                    {/* Booking Details */}
+                    <div className="flex-1 space-y-4">
+                      <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
+                        <div>
+                          <h3 className="text-xl font-bold text-white mb-2">{booking.showtimes.movies.title}</h3>
+                          <p className="text-gray-400 mb-3">{formatDuration(booking.showtimes.movies.duration)}</p>
+                          
+                          <div className="flex flex-col gap-2 text-sm text-gray-300">
+                            <div className="flex items-center gap-2">
+                              <Calendar className="w-4 h-4" />
+                              <span>{formatDate(booking.showtimes.show_date, booking.showtimes.show_time)}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-4 h-4" />
+                              <span>{booking.showtimes.theaters.name} - {booking.showtimes.theaters.location}</span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2">
-                            <MapPin className="w-4 h-4" />
-                            <span>{booking.showtimes.theaters.name} - {booking.showtimes.theaters.location}</span>
+                        </div>
+
+                        <div className="text-right">
+                          <div className="text-2xl font-bold text-white mb-2">
+                            ${booking.total_amount}
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            {booking.payment_status === "pending" && isUpcoming && (
+                              <Button 
+                                onClick={() => processPayment(booking.id)}
+                                className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"
+                              >
+                                Pay Now
+                              </Button>
+                            )}
+                            {booking.payment_status === "completed" && (
+                              <Badge className="bg-green-600 text-white self-end">Paid</Badge>
+                            )}
+                            {booking.booking_status === "cancelled" && (
+                              <Badge className="bg-gray-600 text-white self-end">Cancelled</Badge>
+                            )}
+                            {booking.payment_status === "refunded" && (
+                              <Badge className="bg-blue-600 text-white self-end">Refunded</Badge>
+                            )}
                           </div>
                         </div>
                       </div>
 
-                      <div className="text-right">
-                        <div className="text-2xl font-bold text-white mb-2">
-                          ${booking.total_amount}
+                      <div className="flex flex-col md:flex-row gap-4 text-sm text-gray-300">
+                        <div>
+                          <span className="font-medium">Booking Reference: </span>
+                          <span>{booking.booking_reference}</span>
                         </div>
-                        {booking.payment_status === "pending" && activeTab === "upcoming" && (
+                        <div>
+                          <span className="font-medium">Seats: </span>
+                          <span>{booking.seats.join(", ")}</span>
+                        </div>
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex gap-3 pt-2">
+                        {booking.payment_status === "completed" && booking.booking_status !== "cancelled" && (
                           <Button 
-                            onClick={() => processPayment(booking.id)}
-                            className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"
+                            onClick={() => downloadTicket(booking)}
+                            variant="outline" 
+                            size="sm"
+                            className="border-slate-600 text-gray-300 hover:bg-slate-700"
                           >
-                            Pay Now
+                            <Download className="w-4 h-4 mr-2" />
+                            Download Ticket
                           </Button>
                         )}
-                        {booking.payment_status === "completed" && (
-                          <Badge className="bg-green-600 text-white">Paid</Badge>
-                        )}
-                        {booking.booking_status === "cancelled" && (
-                          <Badge className="bg-gray-600 text-white">Cancelled</Badge>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col md:flex-row gap-4 text-sm text-gray-300">
-                      <div>
-                        <span className="font-medium">Booking Reference: </span>
-                        <span>{booking.booking_reference}</span>
-                      </div>
-                      <div>
-                        <span className="font-medium">Seats: </span>
-                        <span>{booking.seats.join(", ")}</span>
-                      </div>
-                    </div>
-
-                    {activeTab === "upcoming" && booking.booking_status === "confirmed" && (
-                      <div className="flex gap-3 pt-2">
-                        <Button 
-                          onClick={() => downloadTicket(booking)}
-                          variant="outline" 
-                          size="sm"
-                          className="border-slate-600 text-gray-300 hover:bg-slate-700"
-                        >
-                          <Download className="w-4 h-4 mr-2" />
-                          Download Ticket
-                        </Button>
-                        {booking.payment_status !== "pending" && (
+                        
+                        {canCancel && (
                           <Button 
                             onClick={() => cancelBooking(booking.id)}
                             variant="outline" 
@@ -470,12 +485,12 @@ Thank you for choosing QuickShow Cinema!
                           </Button>
                         )}
                       </div>
-                    )}
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
 
         {currentBookings.length === 0 && (

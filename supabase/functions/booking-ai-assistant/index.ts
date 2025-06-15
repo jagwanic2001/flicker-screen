@@ -1,0 +1,310 @@
+
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.50.0';
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const openAIApiKey = Deno.env.get("OPENAI_API_KEY");
+
+const supabase = createClient(supabaseUrl, supabaseKey);
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+interface AIRequest {
+  message: string;
+  userId?: string;
+}
+
+const handler = async (req: Request): Promise<Response> => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  try {
+    const { message, userId }: AIRequest = await req.json();
+    console.log("AI Assistant request:", { message, userId });
+
+    // Analyze user intent
+    const intent = analyzeIntent(message.toLowerCase());
+    console.log("Detected intent:", intent);
+
+    let response = "";
+    let bookingSuggestion = null;
+
+    switch (intent) {
+      case "booking":
+        const bookingResult = await handleBookingRequest(message, userId);
+        response = bookingResult.response;
+        bookingSuggestion = bookingResult.suggestion;
+        break;
+      
+      case "cancel":
+        response = await handleCancelRequest(message, userId);
+        break;
+      
+      case "check_bookings":
+        response = await handleCheckBookings(userId);
+        break;
+      
+      case "movie_info":
+        response = await handleMovieInfo(message);
+        break;
+      
+      default:
+        response = await handleGeneralQuery(message);
+        break;
+    }
+
+    return new Response(JSON.stringify({ 
+      response,
+      bookingSuggestion 
+    }), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json",
+        ...corsHeaders,
+      },
+    });
+  } catch (error: any) {
+    console.error("Error in booking AI assistant:", error);
+    return new Response(
+      JSON.stringify({ 
+        response: "I'm sorry, I'm having trouble processing your request right now. Please try again later.",
+        error: error.message 
+      }),
+      {
+        status: 500,
+        headers: { "Content-Type": "application/json", ...corsHeaders },
+      }
+    );
+  }
+};
+
+function analyzeIntent(message: string): string {
+  const bookingKeywords = ["book", "ticket", "movie", "show", "seat", "reserve"];
+  const cancelKeywords = ["cancel", "refund", "remove"];
+  const checkKeywords = ["my bookings", "upcoming", "check", "status"];
+  const movieKeywords = ["what movies", "showtimes", "when", "where"];
+
+  if (cancelKeywords.some(keyword => message.includes(keyword))) {
+    return "cancel";
+  }
+  if (checkKeywords.some(keyword => message.includes(keyword))) {
+    return "check_bookings";
+  }
+  if (bookingKeywords.some(keyword => message.includes(keyword))) {
+    return "booking";
+  }
+  if (movieKeywords.some(keyword => message.includes(keyword))) {
+    return "movie_info";
+  }
+  
+  return "general";
+}
+
+async function handleBookingRequest(message: string, userId?: string) {
+  try {
+    // Extract movie name from message
+    const movieMatch = message.match(/(?:book|ticket|movie|watch)\s+(?:for\s+)?["']?([^"']+)["']?/i);
+    const movieName = movieMatch ? movieMatch[1].trim() : null;
+
+    // Get available movies and showtimes
+    const { data: movies, error } = await supabase
+      .from("movies")
+      .select(`
+        *,
+        showtimes (
+          *,
+          theaters (
+            name,
+            location
+          )
+        )
+      `)
+      .eq("status", "now_showing")
+      .limit(5);
+
+    if (error) throw error;
+
+    let response = "";
+    let suggestion = null;
+
+    if (movieName && movies) {
+      // Find matching movie
+      const movie = movies.find(m => 
+        m.title.toLowerCase().includes(movieName.toLowerCase())
+      );
+
+      if (movie && movie.showtimes.length > 0) {
+        const showtime = movie.showtimes[0];
+        const availableSeats = Array.isArray(showtime.available_seats) 
+          ? showtime.available_seats 
+          : JSON.parse(showtime.available_seats);
+
+        if (availableSeats.length >= 2) {
+          suggestion = {
+            movie: movie.title,
+            theater: showtime.theaters.name,
+            date: showtime.show_date,
+            time: showtime.show_time,
+            seats: availableSeats.slice(0, 2),
+            price: movie.price * 2,
+            showtimeId: showtime.id
+          };
+
+          response = `Great! I found "${movie.title}" available at ${showtime.theaters.name}. I can book 2 seats for you on ${showtime.show_date} at ${showtime.show_time}. The total cost would be $${movie.price * 2}. Would you like me to proceed with this booking?`;
+        } else {
+          response = `I found "${movie.title}" but unfortunately there are no available seats for the current showtime. Please check other showtimes or movies.`;
+        }
+      } else {
+        response = `I couldn't find "${movieName}" in our current listings. Here are some available movies: ${movies.map(m => m.title).join(", ")}. Which one would you like to book?`;
+      }
+    } else {
+      const movieList = movies?.map(m => `${m.title} (${m.genre})`).join(", ") || "No movies available";
+      response = `Here are our currently available movies: ${movieList}. Which movie would you like to book tickets for?`;
+    }
+
+    return { response, suggestion };
+  } catch (error) {
+    console.error("Booking request error:", error);
+    return { 
+      response: "I'm having trouble accessing movie information right now. Please try again later or visit our Movies page to book directly.",
+      suggestion: null 
+    };
+  }
+}
+
+async function handleCancelRequest(message: string, userId?: string) {
+  if (!userId) {
+    return "Please log in to cancel your bookings. I can help you with cancellations once you're signed in.";
+  }
+
+  try {
+    // Get user's upcoming bookings
+    const { data: bookings, error } = await supabase
+      .from("bookings")
+      .select(`
+        *,
+        showtimes (
+          show_date,
+          show_time,
+          movies (title)
+        )
+      `)
+      .eq("user_id", userId)
+      .eq("booking_status", "confirmed")
+      .gte("showtimes.show_date", new Date().toISOString().split('T')[0]);
+
+    if (error) throw error;
+
+    if (!bookings || bookings.length === 0) {
+      return "You don't have any upcoming bookings that can be cancelled.";
+    }
+
+    const bookingList = bookings.map(b => 
+      `${b.showtimes.movies.title} on ${b.showtimes.show_date} (Ref: ${b.booking_reference})`
+    ).join(", ");
+
+    return `You have the following upcoming bookings that can be cancelled: ${bookingList}. To cancel a specific booking, please go to your "My Bookings" page and click the cancel button next to the booking you want to cancel. The cancellation will process your refund automatically and send you a confirmation email.`;
+  } catch (error) {
+    console.error("Cancel request error:", error);
+    return "I'm having trouble accessing your booking information. Please visit the My Bookings page to cancel your reservations directly.";
+  }
+}
+
+async function handleCheckBookings(userId?: string) {
+  if (!userId) {
+    return "Please log in to check your bookings. Once you're signed in, I can show you all your upcoming and past bookings.";
+  }
+
+  try {
+    const { data: bookings, error } = await supabase
+      .from("bookings")
+      .select(`
+        *,
+        showtimes (
+          show_date,
+          show_time,
+          movies (title)
+        )
+      `)
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(5);
+
+    if (error) throw error;
+
+    if (!bookings || bookings.length === 0) {
+      return "You don't have any bookings yet. Browse our movies and book your first ticket!";
+    }
+
+    const now = new Date();
+    const upcoming = bookings.filter(b => 
+      new Date(`${b.showtimes.show_date}T${b.showtimes.show_time}`) > now && 
+      b.booking_status !== "cancelled"
+    );
+
+    if (upcoming.length > 0) {
+      const upcomingList = upcoming.map(b => 
+        `${b.showtimes.movies.title} on ${b.showtimes.show_date} at ${b.showtimes.show_time} (${b.booking_status})`
+      ).join(", ");
+      return `You have ${upcoming.length} upcoming booking(s): ${upcomingList}. Visit your "My Bookings" page for full details and management options.`;
+    } else {
+      return "You don't have any upcoming bookings. Your past bookings are available in the 'My Bookings' section.";
+    }
+  } catch (error) {
+    console.error("Check bookings error:", error);
+    return "I'm having trouble accessing your booking information. Please visit the My Bookings page directly.";
+  }
+}
+
+async function handleMovieInfo(message: string) {
+  try {
+    const { data: movies, error } = await supabase
+      .from("movies")
+      .select(`
+        *,
+        showtimes (
+          show_date,
+          show_time,
+          theaters (name, location)
+        )
+      `)
+      .eq("status", "now_showing")
+      .limit(3);
+
+    if (error) throw error;
+
+    if (!movies || movies.length === 0) {
+      return "Currently, we don't have any movies showing. Please check back later!";
+    }
+
+    const movieInfo = movies.map(movie => {
+      const showtimes = movie.showtimes.length > 0 
+        ? `Showtimes: ${movie.showtimes.slice(0, 2).map(s => `${s.show_date} at ${s.show_time} (${s.theaters.name})`).join(", ")}`
+        : "No showtimes available";
+      
+      return `${movie.title} (${movie.genre}) - ${movie.duration} min, $${movie.price}. ${showtimes}`;
+    }).join("\n\n");
+
+    return `Here are our current movies:\n\n${movieInfo}\n\nWould you like to book tickets for any of these movies?`;
+  } catch (error) {
+    console.error("Movie info error:", error);
+    return "I'm having trouble getting movie information. Please visit our Movies page for the latest showtimes and details.";
+  }
+}
+
+async function handleGeneralQuery(message: string) {
+  const responses = [
+    "I'm here to help you with movie bookings! I can help you book tickets, check your bookings, cancel reservations, and provide movie information. What would you like to do?",
+    "Welcome to QuickShow Cinema! I can assist you with booking tickets, managing your reservations, and answering questions about our movies and showtimes. How can I help you today?",
+    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets, checking your reservations, or cancelling bookings. What interests you?",
+  ];
+  
+  return responses[Math.floor(Math.random() * responses.length)];
+}
+
+serve(handler);
