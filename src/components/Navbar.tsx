@@ -2,17 +2,23 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Search, User, Menu, X } from "lucide-react";
+import { Search, User, Menu, X, LogOut } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 
 const Navbar = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user, signOut } = useAuth();
 
   const navItems = [
     { name: "Home", href: "/" },
     { name: "Movies", href: "/movies" },
-    { name: "Theaters", href: "/theaters" },
-    { name: "Releases", href: "/releases" }
+    { name: "My Bookings", href: "/my-bookings" },
   ];
+
+  const handleSignOut = async () => {
+    await signOut();
+    setIsMobileMenuOpen(false);
+  };
 
   return (
     <nav className="absolute top-0 left-0 right-0 z-50 bg-black/20 backdrop-blur-md border-b border-white/10">
@@ -49,18 +55,36 @@ const Navbar = () => {
               <Search className="w-5 h-5" />
             </Button>
             
-            <Link to="/admin">
-              <Button
-                variant="ghost"
-                className="text-white hover:text-red-400 hover:bg-white/10 hidden md:flex"
-              >
-                Admin
-              </Button>
-            </Link>
+            {user && (
+              <Link to="/admin">
+                <Button
+                  variant="ghost"
+                  className="text-white hover:text-red-400 hover:bg-white/10 hidden md:flex"
+                >
+                  Admin
+                </Button>
+              </Link>
+            )}
 
-            <Button className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6">
-              Login
-            </Button>
+            {user ? (
+              <div className="hidden md:flex items-center space-x-2">
+                <span className="text-white text-sm">Welcome back!</span>
+                <Button
+                  onClick={handleSignOut}
+                  variant="ghost"
+                  className="text-white hover:text-red-400 hover:bg-white/10"
+                >
+                  <LogOut className="w-4 h-4 mr-2" />
+                  Sign Out
+                </Button>
+              </div>
+            ) : (
+              <Link to="/auth">
+                <Button className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6">
+                  Login
+                </Button>
+              </Link>
+            )}
 
             {/* Mobile Menu Button */}
             <Button
@@ -88,13 +112,33 @@ const Navbar = () => {
                   {item.name}
                 </Link>
               ))}
-              <Link
-                to="/admin"
-                className="text-white hover:text-red-400 transition-colors duration-200 font-medium py-2"
-                onClick={() => setIsMobileMenuOpen(false)}
-              >
-                Admin Dashboard
-              </Link>
+              {user && (
+                <Link
+                  to="/admin"
+                  className="text-white hover:text-red-400 transition-colors duration-200 font-medium py-2"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  Admin Dashboard
+                </Link>
+              )}
+              {user ? (
+                <Button
+                  onClick={handleSignOut}
+                  variant="ghost"
+                  className="text-white hover:text-red-400 hover:bg-white/10 justify-start"
+                >
+                  <LogOut className="w-4 h-4 mr-2" />
+                  Sign Out
+                </Button>
+              ) : (
+                <Link
+                  to="/auth"
+                  className="text-white hover:text-red-400 transition-colors duration-200 font-medium py-2"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  Login
+                </Link>
+              )}
             </div>
           </div>
         )}

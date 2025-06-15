@@ -1,195 +1,345 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { SeatSelector } from "@/components/booking/SeatSelector";
+import { useToast } from "@/hooks/use-toast";
+import { ArrowLeft, Calendar, Clock, MapPin, Film } from "lucide-react";
 import Navbar from "@/components/Navbar";
-import { toast } from "sonner";
+
+interface Showtime {
+  id: string;
+  show_date: string;
+  show_time: string;
+  available_seats: string[];
+  occupied_seats: string[];
+  movies: {
+    title: string;
+    genre: string;
+    duration: number;
+    price: number;
+    poster_url?: string;
+  };
+  theaters: {
+    name: string;
+    location: string;
+  };
+}
 
 const SeatSelection = () => {
-  const { movieId, date, time } = useParams();
+  const { movieId, date } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const [showtimes, setShowtimes] = useState<Showtime[]>([]);
+  const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [booking, setBooking] = useState(false);
 
-  const seatPrice = 23; // $23 per seat
-
-  // Generate seat layout
-  const generateSeats = () => {
-    const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
-    const seatsPerRow = 9;
-    const seats = [];
-
-    for (let row of rows) {
-      for (let seatNum = 1; seatNum <= seatsPerRow; seatNum++) {
-        const seatId = `${row}${seatNum}`;
-        const isOccupied = Math.random() < 0.2; // 20% chance of being occupied
-        seats.push({
-          id: seatId,
-          row,
-          number: seatNum,
-          isOccupied,
-          isSelected: selectedSeats.includes(seatId)
-        });
-      }
-    }
-    return seats;
-  };
-
-  const seats = generateSeats();
-  const availableTimings = [
-    { time: "02:30 PM", available: true },
-    { time: "05:30 PM", available: true }
-  ];
-
-  const handleSeatClick = (seatId: string, isOccupied: boolean) => {
-    if (isOccupied) return;
-
-    setSelectedSeats(prev => {
-      if (prev.includes(seatId)) {
-        return prev.filter(id => id !== seatId);
-      } else {
-        return [...prev, seatId];
-      }
-    });
-  };
-
-  const handleBooking = () => {
-    if (selectedSeats.length === 0) {
-      toast.error("Please select at least one seat");
+  useEffect(() => {
+    if (!user) {
+      navigate('/auth');
       return;
     }
-    
-    toast.success(`Booking confirmed for seats: ${selectedSeats.join(", ")}`);
-    navigate("/my-bookings");
+    fetchShowtimes();
+  }, [movieId, date, user]);
+
+  const fetchShowtimes = async () => {
+    if (!movieId) return;
+
+    const query = supabase
+      .from("showtimes")
+      .select(`
+        *,
+        movies:movie_id (
+          title,
+          genre,
+          duration,
+          price,
+          poster_url
+        ),
+        theaters:theater_id (
+          name,
+          location
+        )
+      `)
+      .eq("movie_id", movieId);
+
+    if (date) {
+      query.eq("show_date", date);
+    }
+
+    const { data, error } = await query.order("show_date").order("show_time");
+
+    if (error) {
+      toast({
+        title: "Error",
+        description: "Failed to fetch showtimes",
+        variant: "destructive",
+      });
+    } else {
+      setShowtimes(data || []);
+      if (data && data.length === 1) {
+        setSelectedShowtime(data[0]);
+      }
+    }
+    setLoading(false);
   };
 
-  const totalPrice = selectedSeats.length * seatPrice;
+  const handleBooking = async () => {
+    if (!selectedShowtime || selectedSeats.length === 0 || !user) return;
+
+    setBooking(true);
+    try {
+      const totalAmount = selectedSeats.length * selectedShowtime.movies.price;
+
+      // Create booking
+      const { data: bookingData, error: bookingError } = await supabase
+        .from("bookings")
+        .insert([
+          {
+            user_id: user.id,
+            showtime_id: selectedShowtime.id,
+            seats: selectedSeats,
+            total_amount: totalAmount,
+            booking_status: 'confirmed',
+            payment_status: 'completed', // In real app, integrate with payment gateway
+          },
+        ])
+        .select()
+        .single();
+
+      if (bookingError) throw bookingError;
+
+      // Update showtime seats
+      const newOccupiedSeats = [...selectedShowtime.occupied_seats, ...selectedSeats];
+      const newAvailableSeats = selectedShowtime.available_seats.filter(
+        seat => !selectedSeats.includes(seat)
+      );
+
+      const { error: updateError } = await supabase
+        .from("showtimes")
+        .update({
+          occupied_seats: newOccupiedSeats,
+          available_seats: newAvailableSeats,
+        })
+        .eq("id", selectedShowtime.id);
+
+      if (updateError) throw updateError;
+
+      // Send booking confirmation email
+      const { data: profileData } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", user.id)
+        .single();
+
+      if (profileData) {
+        await supabase.functions.invoke('send-booking-confirmation', {
+          body: {
+            customerEmail: profileData.email,
+            customerName: profileData.full_name || profileData.email,
+            booking: {
+              booking_reference: bookingData.booking_reference,
+              total_amount: totalAmount,
+              seats: selectedSeats,
+              showtimes: selectedShowtime,
+            },
+          },
+        });
+      }
+
+      toast({
+        title: "Booking Confirmed!",
+        description: `Your booking reference is: ${bookingData.booking_reference}`,
+      });
+
+      navigate('/my-bookings');
+    } catch (error: any) {
+      toast({
+        title: "Error",
+        description: "Failed to create booking",
+        variant: "destructive",
+      });
+    } finally {
+      setBooking(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-900">
+        <Navbar />
+        <div className="pt-20 flex items-center justify-center">
+          <div className="text-white">Loading...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (showtimes.length === 0) {
+    return (
+      <div className="min-h-screen bg-slate-900">
+        <Navbar />
+        <div className="pt-20 px-4 md:px-8 lg:px-16">
+          <Button
+            variant="ghost"
+            onClick={() => navigate(-1)}
+            className="text-white hover:text-red-400 mb-6"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back
+          </Button>
+          <div className="text-center text-white">
+            <h1 className="text-2xl font-bold mb-4">No showtimes available</h1>
+            <p>Please check back later or select a different date.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+    <div className="min-h-screen bg-slate-900">
       <Navbar />
-      
-      <div className="pt-32 px-8 md:px-16 lg:px-24 pb-16">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
-          {/* Seat Selection */}
-          <div className="lg:col-span-3">
-            <div className="mb-8">
-              <h1 className="text-3xl font-bold text-white mb-2">Select your seat</h1>
-              <p className="text-gray-400">Choose your preferred seats for the best movie experience</p>
-            </div>
+      <div className="pt-20 px-4 md:px-8 lg:px-16 pb-8">
+        <Button
+          variant="ghost"
+          onClick={() => navigate(-1)}
+          className="text-white hover:text-red-400 mb-6"
+        >
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back
+        </Button>
 
-            {/* Screen */}
-            <div className="mb-8">
-              <div className="w-full h-4 bg-gradient-to-r from-transparent via-red-600 to-transparent rounded-full mb-2"></div>
-              <p className="text-center text-gray-400 text-sm">SCREEN SIDE</p>
-            </div>
-
-            {/* Seat Map */}
-            <div className="bg-slate-800/30 p-8 rounded-lg">
-              <div className="grid grid-cols-9 gap-2 max-w-2xl mx-auto">
-                {seats.map((seat) => (
-                  <button
-                    key={seat.id}
-                    onClick={() => handleSeatClick(seat.id, seat.isOccupied)}
-                    disabled={seat.isOccupied}
-                    className={`
-                      w-8 h-8 rounded text-xs font-medium transition-all duration-200
-                      ${seat.isOccupied 
-                        ? 'bg-gray-600 text-gray-400 cursor-not-allowed' 
-                        : seat.isSelected
-                          ? 'bg-red-600 text-white scale-110'
-                          : 'bg-slate-700 text-white hover:bg-slate-600 hover:scale-105'
-                      }
-                    `}
-                  >
-                    {seat.id}
-                  </button>
-                ))}
-              </div>
-
-              {/* Legend */}
-              <div className="flex justify-center gap-8 mt-8 text-sm">
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-slate-700 rounded"></div>
-                  <span className="text-gray-300">Available</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-red-600 rounded"></div>
-                  <span className="text-gray-300">Selected</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="w-4 h-4 bg-gray-600 rounded"></div>
-                  <span className="text-gray-300">Occupied</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Booking Summary */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Movie Info */}
           <div className="lg:col-span-1">
-            <Card className="bg-slate-800/50 border-slate-700 sticky top-8">
-              <CardContent className="p-6">
-                <h3 className="text-xl font-bold text-white mb-4">Available Timings</h3>
-                
-                <div className="space-y-3 mb-6">
-                  {availableTimings.map((timing) => (
-                    <Button
-                      key={timing.time}
-                      variant="outline"
-                      className="w-full justify-start border-slate-600 text-white hover:bg-slate-700"
-                    >
-                      <span className="mr-2">🕐</span>
-                      {timing.time}
-                    </Button>
-                  ))}
-                </div>
-
-                <div className="border-t border-slate-700 pt-6">
-                  <h4 className="text-lg font-semibold text-white mb-4">Booking Summary</h4>
-                  
-                  <div className="space-y-3 text-sm">
-                    <div className="flex justify-between text-gray-300">
-                      <span>Movie:</span>
-                      <span>The Accountant²</span>
-                    </div>
-                    <div className="flex justify-between text-gray-300">
-                      <span>Date:</span>
-                      <span>Tue, June 10</span>
-                    </div>
-                    <div className="flex justify-between text-gray-300">
-                      <span>Time:</span>
-                      <span>11:30 PM</span>
-                    </div>
-                    <div className="flex justify-between text-gray-300">
-                      <span>Total Tickets:</span>
-                      <span>{selectedSeats.length}</span>
-                    </div>
-                    {selectedSeats.length > 0 && (
-                      <div className="flex justify-between text-gray-300">
-                        <span>Seat Numbers:</span>
-                        <span>{selectedSeats.join(", ")}</span>
-                      </div>
+            <Card className="bg-slate-800 border-slate-700 text-white">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Film className="w-5 h-5" />
+                  Movie Details
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {showtimes[0] && (
+                  <div className="space-y-4">
+                    {showtimes[0].movies.poster_url && (
+                      <img
+                        src={showtimes[0].movies.poster_url}
+                        alt={showtimes[0].movies.title}
+                        className="w-full h-64 object-cover rounded-lg"
+                      />
                     )}
-                  </div>
-
-                  <div className="border-t border-slate-700 mt-4 pt-4">
-                    <div className="flex justify-between text-white font-semibold text-lg">
-                      <span>Total:</span>
-                      <span>${totalPrice}</span>
+                    <h3 className="text-xl font-bold">{showtimes[0].movies.title}</h3>
+                    <div className="space-y-2">
+                      <Badge variant="outline">{showtimes[0].movies.genre}</Badge>
+                      <p className="text-sm text-gray-300">{showtimes[0].movies.duration} minutes</p>
+                      <p className="text-lg font-semibold text-red-400">
+                        ${showtimes[0].movies.price} per seat
+                      </p>
                     </div>
                   </div>
-
-                  <Button 
-                    onClick={handleBooking}
-                    disabled={selectedSeats.length === 0}
-                    className="w-full mt-6 bg-red-600 hover:bg-red-700 text-white py-3 rounded-full font-semibold disabled:opacity-50"
-                  >
-                    Book Now
-                  </Button>
-                </div>
+                )}
               </CardContent>
             </Card>
+
+            {/* Showtime Selection */}
+            {showtimes.length > 1 && (
+              <Card className="bg-slate-800 border-slate-700 text-white mt-6">
+                <CardHeader>
+                  <CardTitle>Select Showtime</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {showtimes.map((showtime) => (
+                      <button
+                        key={showtime.id}
+                        onClick={() => setSelectedShowtime(showtime)}
+                        className={`w-full p-4 rounded-lg border transition-all ${
+                          selectedShowtime?.id === showtime.id
+                            ? 'border-red-500 bg-red-500/10'
+                            : 'border-slate-600 hover:border-slate-500'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="text-left">
+                            <div className="flex items-center gap-2 mb-1">
+                              <Calendar className="w-4 h-4" />
+                              <span>{showtime.show_date}</span>
+                            </div>
+                            <div className="flex items-center gap-2 mb-1">
+                              <Clock className="w-4 h-4" />
+                              <span>{showtime.show_time}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <MapPin className="w-4 h-4" />
+                              <span className="text-sm">{showtime.theaters.name}</span>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="text-sm text-gray-300">
+                              {showtime.available_seats.length} seats available
+                            </p>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+
+          {/* Seat Selection */}
+          <div className="lg:col-span-2">
+            {selectedShowtime ? (
+              <div className="space-y-6">
+                <SeatSelector
+                  availableSeats={selectedShowtime.available_seats}
+                  occupiedSeats={selectedShowtime.occupied_seats}
+                  onSeatsChange={setSelectedSeats}
+                  ticketPrice={selectedShowtime.movies.price}
+                />
+
+                {selectedSeats.length > 0 && (
+                  <Card className="bg-slate-800 border-slate-700 text-white">
+                    <CardContent className="pt-6">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h3 className="text-lg font-semibold mb-2">Ready to book?</h3>
+                          <p className="text-gray-300">
+                            {selectedSeats.length} seat(s) selected for ${(selectedSeats.length * selectedShowtime.movies.price).toFixed(2)}
+                          </p>
+                        </div>
+                        <Button
+                          onClick={handleBooking}
+                          disabled={booking}
+                          className="bg-red-600 hover:bg-red-700"
+                          size="lg"
+                        >
+                          {booking ? "Processing..." : "Book Now"}
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            ) : (
+              <Card className="bg-slate-800 border-slate-700 text-white">
+                <CardContent className="pt-6">
+                  <p className="text-center text-gray-300">
+                    Please select a showtime to view available seats.
+                  </p>
+                </CardContent>
+              </Card>
+            )}
           </div>
         </div>
       </div>
