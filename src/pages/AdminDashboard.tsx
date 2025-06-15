@@ -46,31 +46,51 @@ const AdminDashboard = () => {
 
   const fetchDashboardStats = async () => {
     try {
+      console.log("Fetching dashboard stats for admin...");
+      
       // Fetch total movies - admins can see all movies
-      const { count: movieCount } = await supabase
+      const { count: movieCount, error: movieError } = await supabase
         .from("movies")
         .select("*", { count: "exact", head: true });
 
-      // Fetch total bookings - admins can see all bookings
-      const { count: bookingCount } = await supabase
+      if (movieError) {
+        console.error("Movie count error:", movieError);
+      }
+
+      // Fetch total bookings - admins can see all bookings with new RLS policies
+      const { count: bookingCount, error: bookingError } = await supabase
         .from("bookings")
         .select("*", { count: "exact", head: true });
 
+      if (bookingError) {
+        console.error("Booking count error:", bookingError);
+      }
+
+      console.log("Booking count result:", { bookingCount, bookingError });
+
       // Fetch total revenue - admins can see all revenue
-      const { data: revenueData } = await supabase
+      const { data: revenueData, error: revenueError } = await supabase
         .from("bookings")
         .select("total_amount")
         .eq("payment_status", "completed");
 
+      if (revenueError) {
+        console.error("Revenue data error:", revenueError);
+      }
+
       const totalRevenue = revenueData?.reduce((sum, booking) => sum + booking.total_amount, 0) || 0;
 
       // Fetch total customers - admins can see all customer profiles
-      const { count: customerCount } = await supabase
+      const { count: customerCount, error: customerError } = await supabase
         .from("profiles")
         .select("*", { count: "exact", head: true });
 
+      if (customerError) {
+        console.error("Customer count error:", customerError);
+      }
+
       // Fetch recent bookings - admins can see all bookings including from other admins
-      const { data: recentBookings } = await supabase
+      const { data: recentBookings, error: recentBookingsError } = await supabase
         .from("bookings")
         .select(`
           *,
@@ -87,10 +107,14 @@ const AdminDashboard = () => {
           )
         `)
         .order("created_at", { ascending: false })
-        .limit(10);
+        .limit(15);
+
+      if (recentBookingsError) {
+        console.error("Recent bookings error:", recentBookingsError);
+      }
 
       // Fetch movie booking stats - admins can see all movie statistics
-      const { data: movieBookingStats } = await supabase
+      const { data: movieBookingStats, error: movieStatsError } = await supabase
         .from("bookings")
         .select(`
           showtimes:showtime_id (
@@ -99,6 +123,10 @@ const AdminDashboard = () => {
             )
           )
         `);
+
+      if (movieStatsError) {
+        console.error("Movie stats error:", movieStatsError);
+      }
 
       const movieStats = movieBookingStats?.reduce((acc: any, booking: any) => {
         const movieTitle = booking.showtimes?.movies?.title;
@@ -117,11 +145,15 @@ const AdminDashboard = () => {
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
-      const { data: revenueByDay } = await supabase
+      const { data: revenueByDay, error: revenueDayError } = await supabase
         .from("bookings")
         .select("total_amount, created_at")
         .eq("payment_status", "completed")
         .gte("created_at", sevenDaysAgo.toISOString());
+
+      if (revenueDayError) {
+        console.error("Revenue by day error:", revenueDayError);
+      }
 
       const revenueStats = revenueByDay?.reduce((acc: any, booking: any) => {
         const date = new Date(booking.created_at).toLocaleDateString();
@@ -133,6 +165,14 @@ const AdminDashboard = () => {
         date,
         revenue,
       }));
+
+      console.log("Final stats:", {
+        movieCount,
+        bookingCount,
+        totalRevenue,
+        customerCount,
+        recentBookingsCount: recentBookings?.length
+      });
 
       setStats({
         totalMovies: movieCount || 0,
