@@ -1,49 +1,42 @@
 
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Star, Clock, Calendar } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
+import { MovieCard } from "@/components/MovieCard";
 import Navbar from "@/components/Navbar";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Search, Filter } from "lucide-react";
 
 interface Movie {
   id: string;
   title: string;
-  genre: string;
+  description: string;
+  poster_url: string;
   duration: number;
   rating: number;
+  genre: string;
   release_date: string;
-  poster_url: string;
-  price: number;
   status: string;
-  description: string;
+  price: number;
 }
 
 const Movies = () => {
-  const [selectedGenre, setSelectedGenre] = useState("All");
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
-  const { toast } = useToast();
+  const [searchTerm, setSearchTerm] = useState("");
+  const [selectedGenre, setSelectedGenre] = useState("all");
 
   const fetchMovies = async () => {
     try {
       const { data, error } = await supabase
         .from("movies")
         .select("*")
-        .order("release_date", { ascending: false });
+        .order("created_at", { ascending: false });
 
       if (error) throw error;
       setMovies(data || []);
     } catch (error) {
       console.error("Error fetching movies:", error);
-      toast({
-        title: "Error",
-        description: "Failed to fetch movies",
-        variant: "destructive",
-      });
     } finally {
       setLoading(false);
     }
@@ -53,17 +46,14 @@ const Movies = () => {
     fetchMovies();
   }, []);
 
-  const genres = ["All", ...Array.from(new Set(movies.map(movie => movie.genre)))];
+  const filteredMovies = movies.filter((movie) => {
+    const matchesSearch = movie.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         movie.description?.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesGenre = selectedGenre === "all" || movie.genre === selectedGenre;
+    return matchesSearch && matchesGenre;
+  });
 
-  const filteredMovies = selectedGenre === "All" 
-    ? movies 
-    : movies.filter(movie => movie.genre === selectedGenre);
-
-  const formatDuration = (minutes: number) => {
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return `${hours}h ${mins}m`;
-  };
+  const genres = [...new Set(movies.map(movie => movie.genre))];
 
   if (loading) {
     return (
@@ -81,101 +71,63 @@ const Movies = () => {
       <Navbar />
       
       <div className="pt-32 px-8 md:px-16 lg:px-24 pb-16">
-        {/* Header */}
-        <div className="mb-12">
-          <h1 className="text-4xl font-bold text-white mb-4">Now Showing</h1>
-          <p className="text-gray-400 text-lg">Discover the latest movies in theaters</p>
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-white mb-4">All Movies</h1>
+          <p className="text-gray-400 text-lg">Discover your next favorite movie</p>
         </div>
 
-        {/* Genre Filter */}
-        <div className="flex flex-wrap gap-3 mb-12">
-          {genres.map((genre) => (
+        {/* Search and Filter */}
+        <div className="flex flex-col md:flex-row gap-4 mb-8">
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+            <Input
+              placeholder="Search movies..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10 bg-slate-800/50 border-slate-600 text-white placeholder-gray-400"
+            />
+          </div>
+          <div className="flex gap-2">
             <Button
-              key={genre}
-              variant={selectedGenre === genre ? "default" : "outline"}
-              onClick={() => setSelectedGenre(genre)}
-              className={`rounded-full px-6 ${
-                selectedGenre === genre
-                  ? "bg-red-600 hover:bg-red-700 text-white"
-                  : "border-slate-600 text-gray-300 hover:bg-slate-700"
-              }`}
+              variant={selectedGenre === "all" ? "default" : "outline"}
+              onClick={() => setSelectedGenre("all")}
+              className={selectedGenre === "all" ? "bg-red-600 hover:bg-red-700" : "border-slate-600 text-gray-300 hover:bg-slate-700"}
             >
-              {genre}
+              All Genres
             </Button>
-          ))}
+            {genres.map((genre) => (
+              <Button
+                key={genre}
+                variant={selectedGenre === genre ? "default" : "outline"}
+                onClick={() => setSelectedGenre(genre)}
+                className={
+                  selectedGenre === genre 
+                    ? "bg-red-600 hover:bg-red-700" 
+                    : "border-slate-600 text-gray-300 hover:bg-slate-700"
+                }
+              >
+                {genre}
+              </Button>
+            ))}
+          </div>
         </div>
 
         {/* Movies Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
           {filteredMovies.map((movie) => (
-            <Card key={movie.id} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300 group">
-              <CardContent className="p-0">
-                <div className="relative overflow-hidden rounded-t-lg">
-                  <img 
-                    src={movie.poster_url || '/placeholder.svg'} 
-                    alt={movie.title}
-                    className="w-full h-80 object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <div className="absolute top-4 left-4">
-                    <Badge className={`${
-                      movie.status === 'now_showing' ? 'bg-green-600' : 'bg-blue-600'
-                    } text-white`}>
-                      {movie.status === 'now_showing' ? 'Now Showing' : 'Coming Soon'}
-                    </Badge>
-                  </div>
-                  <div className="absolute top-4 right-4">
-                    <div className="flex items-center gap-1 bg-black/70 px-2 py-1 rounded-full">
-                      <Star className="w-4 h-4 text-yellow-400 fill-current" />
-                      <span className="text-white text-sm">{movie.rating}</span>
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="p-6">
-                  <h3 className="text-xl font-bold text-white mb-2 group-hover:text-red-400 transition-colors">
-                    {movie.title}
-                  </h3>
-                  
-                  <p className="text-gray-400 text-sm mb-4 line-clamp-2">
-                    {movie.description}
-                  </p>
-                  
-                  <div className="flex items-center gap-4 text-sm text-gray-300 mb-4">
-                    <div className="flex items-center gap-1">
-                      <Clock className="w-4 h-4" />
-                      <span>{formatDuration(movie.duration)}</span>
-                    </div>
-                    <Badge variant="outline" className="border-slate-600 text-gray-300">
-                      {movie.genre}
-                    </Badge>
-                  </div>
-                  
-                  <div className="flex items-center justify-between">
-                    <div className="text-2xl font-bold text-red-400">
-                      ${movie.price}
-                    </div>
-                    {movie.status === 'now_showing' ? (
-                      <Link to={`/movie/${movie.id}`}>
-                        <Button className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6">
-                          Book Now
-                        </Button>
-                      </Link>
-                    ) : (
-                      <Button disabled className="bg-gray-600 text-gray-300 rounded-full px-6">
-                        Coming Soon
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <MovieCard key={movie.id} movie={movie} />
           ))}
         </div>
 
         {filteredMovies.length === 0 && (
           <div className="text-center py-16">
+            <div className="w-24 h-24 bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-6">
+              <Filter className="w-12 h-12 text-gray-400" />
+            </div>
             <h3 className="text-xl font-semibold text-white mb-2">No movies found</h3>
-            <p className="text-gray-400">Try selecting a different genre.</p>
+            <p className="text-gray-400">
+              Try adjusting your search or filter criteria
+            </p>
           </div>
         )}
       </div>
