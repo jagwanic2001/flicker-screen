@@ -18,8 +18,11 @@ interface Booking {
   total_amount: number;
   created_at: string;
   showtimes: {
+    id: string;
     show_date: string;
     show_time: string;
+    available_seats: string[];
+    occupied_seats: string[];
     movies: {
       title: string;
       duration: number;
@@ -48,8 +51,11 @@ const MyBookings = () => {
         .select(`
           *,
           showtimes:showtime_id (
+            id,
             show_date,
             show_time,
+            available_seats,
+            occupied_seats,
             movies:movie_id (
               title,
               duration,
@@ -69,7 +75,16 @@ const MyBookings = () => {
       // Transform the data to match our interface
       const transformedBookings = data?.map(booking => ({
         ...booking,
-        seats: Array.isArray(booking.seats) ? booking.seats as string[] : JSON.parse(booking.seats as string)
+        seats: Array.isArray(booking.seats) ? booking.seats as string[] : JSON.parse(booking.seats as string),
+        showtimes: {
+          ...booking.showtimes,
+          available_seats: Array.isArray(booking.showtimes.available_seats) 
+            ? booking.showtimes.available_seats as string[] 
+            : JSON.parse(booking.showtimes.available_seats as string),
+          occupied_seats: Array.isArray(booking.showtimes.occupied_seats) 
+            ? booking.showtimes.occupied_seats as string[] 
+            : JSON.parse(booking.showtimes.occupied_seats as string)
+        }
       })) as Booking[];
 
       setBookings(transformedBookings || []);
@@ -209,7 +224,14 @@ Thank you for choosing QuickShow Cinema!
 
   const cancelBooking = async (bookingId: string) => {
     try {
-      const { error } = await supabase
+      // Find the booking to get showtime and seat information
+      const booking = bookings.find(b => b.id === bookingId);
+      if (!booking) {
+        throw new Error("Booking not found");
+      }
+
+      // Update booking status
+      const { error: bookingError } = await supabase
         .from("bookings")
         .update({ 
           booking_status: "cancelled",
@@ -217,12 +239,53 @@ Thank you for choosing QuickShow Cinema!
         })
         .eq("id", bookingId);
 
-      if (error) throw error;
+      if (bookingError) throw bookingError;
 
-      toast({
-        title: "Booking Cancelled",
-        description: "Your booking has been cancelled and refund initiated.",
-      });
+      // Release the seats back to available
+      const updatedAvailableSeats = [...booking.showtimes.available_seats, ...booking.seats];
+      const updatedOccupiedSeats = booking.showtimes.occupied_seats.filter(
+        seat => !booking.seats.includes(seat)
+      );
+
+      const { error: seatError } = await supabase
+        .from("showtimes")
+        .update({
+          available_seats: updatedAvailableSeats,
+          occupied_seats: updatedOccupiedSeats
+        })
+        .eq("id", booking.showtimes.id);
+
+      if (seatError) {
+        console.error("Error updating seats:", seatError);
+        // Don't throw here, as the cancellation has already been processed
+      }
+
+      // Send cancellation email
+      try {
+        const { data: cancellationData, error: cancellationError } = await supabase.functions.invoke('send-cancellation-email', {
+          body: { bookingId }
+        });
+
+        if (cancellationError) {
+          console.error("Cancellation email error:", cancellationError);
+          toast({
+            title: "Booking Cancelled",
+            description: "Your booking has been cancelled and refund initiated. There was an issue sending the confirmation email.",
+          });
+        } else {
+          console.log("Cancellation email sent successfully:", cancellationData);
+          toast({
+            title: "Booking Cancelled",
+            description: "Your booking has been cancelled and refund initiated. Confirmation email sent!",
+          });
+        }
+      } catch (emailError) {
+        console.error("Failed to send cancellation email:", emailError);
+        toast({
+          title: "Booking Cancelled",
+          description: "Your booking has been cancelled and refund initiated. There was an issue sending the confirmation email.",
+        });
+      }
 
       // Refresh bookings
       fetchBookings();

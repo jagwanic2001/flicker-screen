@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -162,6 +161,28 @@ const SeatSelection = () => {
     };
 
     fetchData();
+
+    // Set up real-time subscription for seat updates
+    const channel = supabase
+      .channel('seat-updates')
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'showtimes'
+        },
+        (payload) => {
+          console.log('Seat update received:', payload);
+          // Refresh the showtime data when seats are updated
+          fetchData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [movieId, selectedDate, user, navigate, toast]);
 
   const handleBooking = async () => {
@@ -171,7 +192,27 @@ const SeatSelection = () => {
     try {
       const totalAmount = selectedSeats.length * selectedShowtime.movies.price;
       
-      const { data, error } = await supabase
+      // First, optimistically update the seats to prevent double booking
+      const updatedAvailableSeats = selectedShowtime.available_seats.filter(
+        seat => !selectedSeats.includes(seat)
+      );
+      const updatedOccupiedSeats = [...selectedShowtime.occupied_seats, ...selectedSeats];
+
+      // Update showtime availability immediately
+      const { error: seatUpdateError } = await supabase
+        .from("showtimes")
+        .update({
+          available_seats: updatedAvailableSeats,
+          occupied_seats: updatedOccupiedSeats
+        })
+        .eq("id", selectedShowtime.id);
+
+      if (seatUpdateError) {
+        throw new Error("Failed to reserve seats. They might already be taken.");
+      }
+
+      // Create the booking
+      const { data: bookingData, error: bookingError } = await supabase
         .from("bookings")
         .insert({
           user_id: user.id,
@@ -180,42 +221,73 @@ const SeatSelection = () => {
           total_amount: totalAmount,
           booking_status: 'confirmed',
           payment_status: 'completed'
-        } as any) // Bypassing TypeScript error for booking_reference, which is set by a database trigger.
+        } as any)
         .select()
         .single();
 
-      if (error) throw error;
+      if (bookingError) {
+        // If booking fails, rollback the seat reservation
+        await supabase
+          .from("showtimes")
+          .update({
+            available_seats: selectedShowtime.available_seats,
+            occupied_seats: selectedShowtime.occupied_seats
+          })
+          .eq("id", selectedShowtime.id);
+        
+        throw bookingError;
+      }
 
-      // Update showtime availability
-      const updatedAvailableSeats = selectedShowtime.available_seats.filter(
-        seat => !selectedSeats.includes(seat)
-      );
-      const updatedOccupiedSeats = [...selectedShowtime.occupied_seats, ...selectedSeats];
-
-      await supabase
-        .from("showtimes")
-        .update({
-          available_seats: updatedAvailableSeats,
-          occupied_seats: updatedOccupiedSeats
-        })
-        .eq("id", selectedShowtime.id);
+      console.log("Booking created successfully:", bookingData);
 
       // Send booking confirmation email
-      await supabase.functions.invoke('send-booking-confirmation', {
-        body: { bookingId: data.id }
-      });
+      try {
+        const { data: confirmationData, error: confirmationError } = await supabase.functions.invoke('send-booking-confirmation', {
+          body: { bookingId: bookingData.id }
+        });
 
-      toast({
-        title: "Booking Confirmed!",
-        description: `Successfully booked ${selectedSeats.length} seat(s). Confirmation email sent.`,
-      });
+        if (confirmationError) {
+          console.error("Booking confirmation email error:", confirmationError);
+        } else {
+          console.log("Booking confirmation email sent:", confirmationData);
+        }
+      } catch (emailError) {
+        console.error("Failed to send booking confirmation:", emailError);
+      }
+
+      // Send e-ticket email
+      try {
+        const { data: ticketData, error: ticketError } = await supabase.functions.invoke('send-ticket-email', {
+          body: { bookingId: bookingData.id }
+        });
+
+        if (ticketError) {
+          console.error("E-ticket email error:", ticketError);
+          toast({
+            title: "Booking Confirmed!",
+            description: `Successfully booked ${selectedSeats.length} seat(s). Confirmation email sent, but there was an issue with the e-ticket email.`,
+          });
+        } else {
+          console.log("E-ticket email sent successfully:", ticketData);
+          toast({
+            title: "Booking Confirmed!",
+            description: `Successfully booked ${selectedSeats.length} seat(s). Confirmation and e-ticket emails sent!`,
+          });
+        }
+      } catch (emailError) {
+        console.error("Failed to send e-ticket email:", emailError);
+        toast({
+          title: "Booking Confirmed!",
+          description: `Successfully booked ${selectedSeats.length} seat(s). Confirmation email sent, but there was an issue with the e-ticket email.`,
+        });
+      }
 
       navigate('/my-bookings');
     } catch (error: any) {
       console.error("Error creating booking:", error);
       toast({
         title: "Booking Failed",
-        description: error.message || "Failed to create booking",
+        description: error.message || "Failed to create booking. Please try again.",
         variant: "destructive",
       });
     } finally {
