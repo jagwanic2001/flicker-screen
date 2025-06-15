@@ -27,6 +27,11 @@ const handler = async (req: Request): Promise<Response> => {
     const { bookingId }: BookingConfirmationRequest = await req.json();
     console.log("Processing booking confirmation for:", bookingId);
 
+    if (!BREVO_API_KEY) {
+      console.error("BREVO_API_KEY is not configured");
+      throw new Error("Email service not configured");
+    }
+
     // Fetch booking details with related data
     const { data: booking, error } = await supabase
       .from("bookings")
@@ -61,6 +66,11 @@ const handler = async (req: Request): Promise<Response> => {
     const customerEmail = booking.profiles.email;
     const customerName = booking.profiles.full_name;
 
+    if (!customerEmail) {
+      console.error("Customer email not found");
+      throw new Error("Customer email not found");
+    }
+
     const emailData = {
       sender: {
         name: "QuickShow Cinema",
@@ -69,7 +79,7 @@ const handler = async (req: Request): Promise<Response> => {
       to: [
         {
           email: customerEmail,
-          name: customerName
+          name: customerName || customerEmail
         }
       ],
       subject: `Booking Confirmation - ${booking.booking_reference}`,
@@ -87,7 +97,7 @@ const handler = async (req: Request): Promise<Response> => {
               <p><strong>Booking Reference:</strong> ${booking.booking_reference}</p>
               <p><strong>Movie:</strong> ${booking.showtimes.movies.title}</p>
               <p><strong>Theater:</strong> ${booking.showtimes.theaters.name}</p>
-              <p><strong>Date:</strong> ${booking.showtimes.show_date}</p>
+              <p><strong>Date:</strong> ${new Date(booking.showtimes.show_date).toLocaleDateString()}</p>
               <p><strong>Time:</strong> ${booking.showtimes.show_time}</p>
               <p><strong>Seats:</strong> ${Array.isArray(booking.seats) ? booking.seats.join(', ') : JSON.parse(booking.seats).join(', ')}</p>
               <p><strong>Total Amount:</strong> $${booking.total_amount}</p>
@@ -106,6 +116,9 @@ const handler = async (req: Request): Promise<Response> => {
       `
     };
 
+    console.log("Sending email to:", customerEmail);
+    console.log("Email data:", JSON.stringify(emailData, null, 2));
+
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
@@ -116,10 +129,13 @@ const handler = async (req: Request): Promise<Response> => {
       body: JSON.stringify(emailData),
     });
 
+    console.log("Brevo response status:", response.status);
+    console.log("Brevo response headers:", Object.fromEntries(response.headers.entries()));
+
     if (!response.ok) {
       const errorText = await response.text();
-      console.error("Brevo API error:", errorText);
-      throw new Error(`Brevo API error: ${response.statusText}`);
+      console.error("Brevo API error response:", errorText);
+      throw new Error(`Brevo API error: ${response.status} - ${errorText}`);
     }
 
     const result = await response.json();
@@ -135,7 +151,10 @@ const handler = async (req: Request): Promise<Response> => {
   } catch (error: any) {
     console.error("Error in send-booking-confirmation function:", error);
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ 
+        error: error.message,
+        details: error.stack 
+      }),
       {
         status: 500,
         headers: { "Content-Type": "application/json", ...corsHeaders },

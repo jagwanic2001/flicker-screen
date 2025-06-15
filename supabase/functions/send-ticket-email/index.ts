@@ -27,6 +27,11 @@ const handler = async (req: Request): Promise<Response> => {
     const { bookingId }: TicketEmailRequest = await req.json();
     console.log("Processing ticket email for:", bookingId);
 
+    if (!BREVO_API_KEY) {
+      console.error("BREVO_API_KEY is not configured");
+      throw new Error("Email service not configured");
+    }
+
     // Fetch booking details with related data
     const { data: booking, error } = await supabase
       .from("bookings")
@@ -62,6 +67,11 @@ const handler = async (req: Request): Promise<Response> => {
     const customerName = booking.profiles.full_name;
     const seats = Array.isArray(booking.seats) ? booking.seats : JSON.parse(booking.seats);
 
+    if (!customerEmail) {
+      console.error("Customer email not found");
+      throw new Error("Customer email not found");
+    }
+
     const generateQRCode = (text: string) => {
       return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(text)}`;
     };
@@ -77,7 +87,7 @@ const handler = async (req: Request): Promise<Response> => {
       to: [
         {
           email: customerEmail,
-          name: customerName
+          name: customerName || customerEmail
         }
       ],
       subject: `Your Movie Ticket - ${booking.booking_reference}`,
@@ -99,10 +109,10 @@ const handler = async (req: Request): Promise<Response> => {
                 <div style="flex: 1;">
                   <p style="margin: 5px 0;"><strong>Reference:</strong> ${booking.booking_reference}</p>
                   <p style="margin: 5px 0;"><strong>Theater:</strong> ${booking.showtimes.theaters.name}</p>
-                  <p style="margin: 5px 0;"><strong>Date:</strong> ${booking.showtimes.show_date}</p>
+                  <p style="margin: 5px 0;"><strong>Date:</strong> ${new Date(booking.showtimes.show_date).toLocaleDateString()}</p>
                   <p style="margin: 5px 0;"><strong>Time:</strong> ${booking.showtimes.show_time}</p>
                   <p style="margin: 5px 0;"><strong>Seats:</strong> ${seats.join(', ')}</p>
-                  <p style="margin: 5px 0;"><strong>Customer:</strong> ${customerName}</p>
+                  <p style="margin: 5px 0;"><strong>Customer:</strong> ${customerName || customerEmail}</p>
                 </div>
                 <div style="text-align: center; margin-left: 20px;">
                   <img src="${qrCodeUrl}" alt="QR Code" style="width: 100px; height: 100px;" />
@@ -134,6 +144,8 @@ const handler = async (req: Request): Promise<Response> => {
       `
     };
 
+    console.log("Sending ticket email to:", customerEmail);
+
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
@@ -144,10 +156,12 @@ const handler = async (req: Request): Promise<Response> => {
       body: JSON.stringify(emailData),
     });
 
+    console.log("Brevo response status:", response.status);
+
     if (!response.ok) {
       const errorText = await response.text();
       console.error("Brevo API error:", errorText);
-      throw new Error(`Brevo API error: ${response.statusText}`);
+      throw new Error(`Brevo API error: ${response.status} - ${errorText}`);
     }
 
     const result = await response.json();
@@ -163,7 +177,10 @@ const handler = async (req: Request): Promise<Response> => {
   } catch (error: any) {
     console.error("Error in send-ticket-email function:", error);
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ 
+        error: error.message,
+        details: error.stack 
+      }),
       {
         status: 500,
         headers: { "Content-Type": "application/json", ...corsHeaders },

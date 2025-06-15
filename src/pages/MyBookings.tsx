@@ -97,24 +97,49 @@ const MyBookings = () => {
 
       if (error) throw error;
 
-      console.log("Payment status updated, sending ticket email...");
+      console.log("Payment status updated, sending confirmation email...");
+
+      // Send booking confirmation email
+      try {
+        const { data: confirmationData, error: confirmationError } = await supabase.functions.invoke('send-booking-confirmation', {
+          body: { bookingId }
+        });
+
+        if (confirmationError) {
+          console.error("Booking confirmation email error:", confirmationError);
+        } else {
+          console.log("Booking confirmation email sent:", confirmationData);
+        }
+      } catch (emailError) {
+        console.error("Failed to send booking confirmation:", emailError);
+      }
+
+      console.log("Sending ticket email...");
 
       // Send ticket email
-      const { data: emailData, error: emailError } = await supabase.functions.invoke('send-ticket-email', {
-        body: { bookingId }
-      });
-
-      if (emailError) {
-        console.error("Email error:", emailError);
-        toast({
-          title: "Payment Successful",
-          description: "Payment completed but failed to send ticket email. You can download your ticket below.",
+      try {
+        const { data: emailData, error: emailError } = await supabase.functions.invoke('send-ticket-email', {
+          body: { bookingId }
         });
-      } else {
-        console.log("Ticket email sent successfully:", emailData);
+
+        if (emailError) {
+          console.error("Ticket email error:", emailError);
+          toast({
+            title: "Payment Successful",
+            description: "Payment completed but there was an issue sending the ticket email. You can download your ticket below.",
+          });
+        } else {
+          console.log("Ticket email sent successfully:", emailData);
+          toast({
+            title: "Payment Successful",
+            description: "Payment completed and ticket sent to your email!",
+          });
+        }
+      } catch (emailError) {
+        console.error("Failed to send ticket email:", emailError);
         toast({
           title: "Payment Successful",
-          description: "Payment completed and ticket sent to your email!",
+          description: "Payment completed but there was an issue sending the ticket email. You can download your ticket below.",
         });
       }
 
