@@ -4,187 +4,211 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Search, Star } from "lucide-react";
+import { Star, Clock, ArrowRight, Film, Users, Award } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import Navbar from "@/components/Navbar";
 
 interface Movie {
   id: string;
   title: string;
-  year: number;
-  genres: string[];
+  genre: string;
   duration: number;
   rating: number;
-  image: string;
+  poster_url: string;
+  price: number;
+  status: string;
   description: string;
 }
 
 const Index = () => {
-  const [featuredMovie, setFeaturedMovie] = useState<Movie | null>(null);
-  const [nowShowing, setNowShowing] = useState<Movie[]>([]);
+  const [featuredMovies, setFeaturedMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Movie images for different genres
-  const getMovieImage = (genre: string, index: number) => {
-    const images = [
-      "https://images.unsplash.com/photo-1489599511726-26c2e7b0ceac?w=800&h=1200&fit=crop", // Movie theater
-      "https://images.unsplash.com/photo-1440404653325-ab127d49abc1?w=800&h=1200&fit=crop", // Action scene
-      "https://images.unsplash.com/photo-1518676590629-3dcbd9c5a5c9?w=800&h=1200&fit=crop", // Sci-fi scene
-      "https://images.unsplash.com/photo-1485846234645-a62644f84728?w=800&h=1200&fit=crop", // Drama scene
-      "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&h=1200&fit=crop", // Adventure scene
-    ];
-    return images[index % images.length];
+  const fetchFeaturedMovies = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("movies")
+        .select("*")
+        .eq("status", "now_showing")
+        .order("rating", { ascending: false })
+        .limit(6);
+
+      if (error) throw error;
+      setFeaturedMovies(data || []);
+    } catch (error) {
+      console.error("Error fetching featured movies:", error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    const fetchMovies = async () => {
-      try {
-        const { data, error } = await supabase
-          .from("movies")
-          .select("*")
-          .eq("status", "now_showing")
-          .limit(5);
-
-        if (error) throw error;
-
-        const transformedMovies = data?.map((movie, index) => ({
-          id: movie.id,
-          title: movie.title,
-          year: new Date(movie.release_date).getFullYear(),
-          genres: movie.genre.split(", "),
-          duration: movie.duration,
-          rating: movie.rating || 0,
-          image: getMovieImage(movie.genre, index),
-          description: movie.description || "No description available."
-        })) || [];
-
-        if (transformedMovies.length > 0) {
-          setFeaturedMovie(transformedMovies[0]);
-          setNowShowing(transformedMovies.slice(1));
-        }
-      } catch (error) {
-        console.error("Error fetching movies:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchMovies();
+    fetchFeaturedMovies();
   }, []);
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-        <Navbar />
-        <div className="pt-20 px-8 md:px-16 lg:px-24">
-          <div className="text-white text-center">Loading...</div>
-        </div>
-      </div>
-    );
-  }
+  const formatDuration = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    return `${hours}h ${mins}m`;
+  };
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
       <Navbar />
       
       {/* Hero Section */}
-      <div className="relative h-[80vh] flex items-center justify-start pl-8 md:pl-16 lg:pl-24">
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-900/90 via-purple-900/70 to-transparent z-10"></div>
-        <div 
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-60"
-          style={{
-            backgroundImage: featuredMovie ? `url('${featuredMovie.image}')` : "url('/placeholder.svg')"
-          }}
-        ></div>
-        
-        <div className="relative z-20 max-w-2xl text-white">
-          {featuredMovie && (
-            <>
-              <div className="mb-4">
-                <Badge variant="destructive" className="mb-4 bg-red-600 hover:bg-red-700">
-                  FEATURED
-                </Badge>
-              </div>
-              
-              <h1 className="text-5xl md:text-7xl font-bold mb-6 leading-tight">
-                {featuredMovie.title}
-              </h1>
-              
-              <div className="flex items-center gap-4 mb-6 text-gray-300">
-                <span>{featuredMovie.genres.join(" | ")}</span>
-                <span>📅 {featuredMovie.year}</span>
-                <span>⏱️ {Math.floor(featuredMovie.duration / 60)}h {featuredMovie.duration % 60}m</span>
-              </div>
-              
-              <p className="text-lg text-gray-300 mb-8 leading-relaxed">
-                {featuredMovie.description}
-              </p>
-              
-              <div className="flex gap-4">
-                <Link to="/movies">
-                  <Button 
-                    size="lg" 
-                    className="bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-full text-lg font-semibold transition-all duration-300 hover:scale-105"
-                  >
-                    Explore Movies →
-                  </Button>
-                </Link>
-              </div>
-            </>
-          )}
+      <section className="pt-32 pb-16 px-8 md:px-16 lg:px-24">
+        <div className="text-center mb-16">
+          <h1 className="text-5xl md:text-7xl font-bold text-white mb-6">
+            Welcome to <span className="text-red-500">QuickShow</span>
+          </h1>
+          <p className="text-xl text-gray-300 mb-8 max-w-3xl mx-auto">
+            Experience the magic of cinema like never before. Book your tickets instantly 
+            and enjoy the latest blockbusters in premium comfort.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-4 justify-center">
+            <Link to="/movies">
+              <Button className="bg-red-600 hover:bg-red-700 text-white px-8 py-3 rounded-full text-lg">
+                Browse Movies
+                <ArrowRight className="ml-2 w-5 h-5" />
+              </Button>
+            </Link>
+            <Button variant="outline" className="border-white text-white hover:bg-white hover:text-slate-900 px-8 py-3 rounded-full text-lg">
+              Learn More
+            </Button>
+          </div>
         </div>
-      </div>
 
-      {/* Now Showing Section */}
-      <div className="px-8 md:px-16 lg:px-24 py-16">
+        {/* Stats */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mb-20">
+          <div className="text-center">
+            <div className="bg-slate-800/50 p-6 rounded-lg border border-slate-700">
+              <Film className="w-12 h-12 text-red-500 mx-auto mb-4" />
+              <h3 className="text-3xl font-bold text-white mb-2">50+</h3>
+              <p className="text-gray-400">Movies Available</p>
+            </div>
+          </div>
+          <div className="text-center">
+            <div className="bg-slate-800/50 p-6 rounded-lg border border-slate-700">
+              <Users className="w-12 h-12 text-red-500 mx-auto mb-4" />
+              <h3 className="text-3xl font-bold text-white mb-2">10K+</h3>
+              <p className="text-gray-400">Happy Customers</p>
+            </div>
+          </div>
+          <div className="text-center">
+            <div className="bg-slate-800/50 p-6 rounded-lg border border-slate-700">
+              <Award className="w-12 h-12 text-red-500 mx-auto mb-4" />
+              <h3 className="text-3xl font-bold text-white mb-2">5★</h3>
+              <p className="text-gray-400">Average Rating</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Movies */}
+      <section className="pb-16 px-8 md:px-16 lg:px-24">
         <div className="flex justify-between items-center mb-12">
-          <h2 className="text-3xl font-bold text-white">Now Showing</h2>
-          <Link to="/movies" className="text-gray-400 hover:text-white transition-colors">
-            View All →
+          <h2 className="text-3xl font-bold text-white">Featured Movies</h2>
+          <Link to="/movies">
+            <Button variant="outline" className="border-red-600 text-red-400 hover:bg-red-600 hover:text-white">
+              View All Movies
+              <ArrowRight className="ml-2 w-4 h-4" />
+            </Button>
           </Link>
         </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {nowShowing.map((movie) => (
-            <Card key={movie.id} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300 hover:scale-105 overflow-hidden group">
-              <div className="relative">
-                <div className="aspect-[3/4] overflow-hidden">
-                  <img 
-                    src={movie.image} 
-                    alt={movie.title}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
-                  />
-                </div>
-                <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all duration-300"></div>
-              </div>
-              
-              <CardContent className="p-6">
-                <h3 className="text-white font-semibold text-lg mb-2 truncate">
-                  {movie.title}
-                </h3>
-                <p className="text-gray-400 text-sm mb-3">
-                  {movie.year} • {movie.genres.join(" | ")} • {Math.floor(movie.duration / 60)}h {movie.duration % 60}m
-                </p>
-                
-                <div className="flex justify-between items-center mb-4">
-                  <Link to={`/booking/${movie.id}`}>
-                    <Button 
-                      size="sm" 
-                      className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"
-                    >
-                      Buy Tickets
-                    </Button>
-                  </Link>
-                  <div className="flex items-center gap-1 text-yellow-400">
-                    <Star className="w-4 h-4 fill-current" />
-                    <span className="text-sm font-medium">{movie.rating}</span>
+
+        {loading ? (
+          <div className="text-center text-white">Loading featured movies...</div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {featuredMovies.map((movie) => (
+              <Card key={movie.id} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300 group">
+                <CardContent className="p-0">
+                  <div className="relative overflow-hidden rounded-t-lg">
+                    <img 
+                      src={movie.poster_url || '/placeholder.svg'} 
+                      alt={movie.title}
+                      className="w-full h-80 object-cover group-hover:scale-105 transition-transform duration-300"
+                    />
+                    <div className="absolute top-4 left-4">
+                      <Badge className="bg-green-600 text-white">Now Showing</Badge>
+                    </div>
+                    <div className="absolute top-4 right-4">
+                      <div className="flex items-center gap-1 bg-black/70 px-2 py-1 rounded-full">
+                        <Star className="w-4 h-4 text-yellow-400 fill-current" />
+                        <span className="text-white text-sm">{movie.rating}</span>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+                  
+                  <div className="p-6">
+                    <h3 className="text-xl font-bold text-white mb-2 group-hover:text-red-400 transition-colors">
+                      {movie.title}
+                    </h3>
+                    
+                    <p className="text-gray-400 text-sm mb-4 line-clamp-2">
+                      {movie.description}
+                    </p>
+                    
+                    <div className="flex items-center gap-4 text-sm text-gray-300 mb-4">
+                      <div className="flex items-center gap-1">
+                        <Clock className="w-4 h-4" />
+                        <span>{formatDuration(movie.duration)}</span>
+                      </div>
+                      <Badge variant="outline" className="border-slate-600 text-gray-300">
+                        {movie.genre}
+                      </Badge>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <div className="text-2xl font-bold text-red-400">
+                        ${movie.price}
+                      </div>
+                      <Link to={`/movie/${movie.id}`}>
+                        <Button className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6">
+                          Book Now
+                        </Button>
+                      </Link>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Features Section */}
+      <section className="pb-16 px-8 md:px-16 lg:px-24">
+        <div className="text-center mb-12">
+          <h2 className="text-3xl font-bold text-white mb-4">Why Choose QuickShow?</h2>
+          <p className="text-gray-400 text-lg">Experience cinema like never before</p>
         </div>
-      </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="text-center">
+            <div className="bg-red-600/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Film className="w-8 h-8 text-red-500" />
+            </div>
+            <h3 className="text-xl font-bold text-white mb-2">Premium Quality</h3>
+            <p className="text-gray-400">State-of-the-art projection and sound systems for the ultimate viewing experience.</p>
+          </div>
+          <div className="text-center">
+            <div className="bg-red-600/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Users className="w-8 h-8 text-red-500" />
+            </div>
+            <h3 className="text-xl font-bold text-white mb-2">Comfortable Seating</h3>
+            <p className="text-gray-400">Luxurious reclining seats with ample legroom for maximum comfort.</p>
+          </div>
+          <div className="text-center">
+            <div className="bg-red-600/10 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Award className="w-8 h-8 text-red-500" />
+            </div>
+            <h3 className="text-xl font-bold text-white mb-2">Easy Booking</h3>
+            <p className="text-gray-400">Quick and secure online booking with instant confirmation and e-tickets.</p>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };

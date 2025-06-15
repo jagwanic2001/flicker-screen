@@ -1,70 +1,256 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Clock, MapPin, User } from "lucide-react";
+import { Calendar, Clock, MapPin, User, Download, X } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
 import Navbar from "@/components/Navbar";
+
+interface Booking {
+  id: string;
+  booking_reference: string;
+  booking_status: string;
+  payment_status: string;
+  seats: string[];
+  total_amount: number;
+  created_at: string;
+  showtimes: {
+    show_date: string;
+    show_time: string;
+    movies: {
+      title: string;
+      duration: number;
+      poster_url: string;
+    };
+    theaters: {
+      name: string;
+      location: string;
+    };
+  };
+}
 
 const MyBookings = () => {
   const [activeTab, setActiveTab] = useState("upcoming");
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const { toast } = useToast();
 
-  const bookings = [
-    {
-      id: 1,
-      movie: "K.O.",
-      duration: "1h 24m",
-      date: "Mon, November 10 at 5:30 PM",
-      price: 46,
-      tickets: 2,
-      seats: ["A1", "A2"],
-      status: "confirmed",
-      poster: "/placeholder.svg",
-      paymentStatus: "pending"
-    },
-    {
-      id: 2,
-      movie: "The Accountant²",
-      duration: "2h 13m",
-      date: "Tue, June 10 at 11:30 PM",
-      price: 58,
-      tickets: 2,
-      seats: ["C1", "C2"],
-      status: "confirmed",
-      poster: "/placeholder.svg",
-      paymentStatus: "paid"
-    },
-    {
-      id: 3,
-      movie: "A Minecraft Movie",
-      duration: "1h 41m",
-      date: "Tue, June 17 at 1:38 AM",
-      price: 796,
-      tickets: 4,
-      seats: ["G1", "G2", "G3", "G4"],
-      status: "confirmed",
-      poster: "/placeholder.svg",
-      paymentStatus: "paid"
-    },
-    {
-      id: 4,
-      movie: "A Minecraft Movie",
-      duration: "1h 41m",
-      date: "Tue, June 17 at 1:38 AM",
-      price: 398,
-      tickets: 2,
-      seats: ["E1", "E2"],
-      status: "confirmed",
-      poster: "/placeholder.svg",
-      paymentStatus: "paid"
+  const fetchBookings = async () => {
+    if (!user) return;
+
+    try {
+      const { data, error } = await supabase
+        .from("bookings")
+        .select(`
+          *,
+          showtimes:showtime_id (
+            show_date,
+            show_time,
+            movies:movie_id (
+              title,
+              duration,
+              poster_url
+            ),
+            theaters:theater_id (
+              name,
+              location
+            )
+          )
+        `)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (error) throw error;
+
+      // Transform the data to match our interface
+      const transformedBookings = data?.map(booking => ({
+        ...booking,
+        seats: Array.isArray(booking.seats) ? booking.seats as string[] : JSON.parse(booking.seats as string)
+      })) as Booking[];
+
+      setBookings(transformedBookings || []);
+    } catch (error) {
+      console.error("Error fetching bookings:", error);
+      toast({
+        title: "Error",
+        description: "Failed to fetch bookings",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
     }
-  ];
+  };
 
-  const upcomingBookings = bookings.filter(booking => booking.status === "confirmed");
-  const pastBookings = bookings.filter(booking => booking.status === "completed");
+  const processPayment = async (bookingId: string) => {
+    try {
+      // Update payment status to completed
+      const { error } = await supabase
+        .from("bookings")
+        .update({ payment_status: "completed" })
+        .eq("id", bookingId);
+
+      if (error) throw error;
+
+      // Send ticket email
+      const { error: emailError } = await supabase.functions.invoke('send-ticket-email', {
+        body: { bookingId }
+      });
+
+      if (emailError) {
+        console.error("Email error:", emailError);
+        toast({
+          title: "Payment Successful",
+          description: "Payment completed but failed to send ticket email. You can download your ticket below.",
+        });
+      } else {
+        toast({
+          title: "Payment Successful",
+          description: "Payment completed and ticket sent to your email!",
+        });
+      }
+
+      // Refresh bookings
+      fetchBookings();
+    } catch (error) {
+      console.error("Payment error:", error);
+      toast({
+        title: "Payment Failed",
+        description: "Failed to process payment. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const downloadTicket = async (booking: Booking) => {
+    try {
+      const ticketData = {
+        bookingReference: booking.booking_reference,
+        movie: booking.showtimes.movies.title,
+        theater: booking.showtimes.theaters.name,
+        date: booking.showtimes.show_date,
+        time: booking.showtimes.show_time,
+        seats: booking.seats.join(", "),
+        total: booking.total_amount
+      };
+
+      // Create a simple ticket as a text file
+      const ticketContent = `
+QUICKSHOW CINEMA TICKET
+======================
+
+Booking Reference: ${ticketData.bookingReference}
+Movie: ${ticketData.movie}
+Theater: ${ticketData.theater}
+Date: ${ticketData.date}
+Time: ${ticketData.time}
+Seats: ${ticketData.seats}
+Total Amount: $${ticketData.total}
+
+Thank you for choosing QuickShow Cinema!
+      `;
+
+      const blob = new Blob([ticketContent], { type: 'text/plain' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ticket-${booking.booking_reference}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+
+      toast({
+        title: "Ticket Downloaded",
+        description: "Your ticket has been downloaded successfully.",
+      });
+    } catch (error) {
+      console.error("Download error:", error);
+      toast({
+        title: "Download Failed",
+        description: "Failed to download ticket. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const cancelBooking = async (bookingId: string) => {
+    try {
+      const { error } = await supabase
+        .from("bookings")
+        .update({ 
+          booking_status: "cancelled",
+          payment_status: "refunded"
+        })
+        .eq("id", bookingId);
+
+      if (error) throw error;
+
+      toast({
+        title: "Booking Cancelled",
+        description: "Your booking has been cancelled and refund initiated.",
+      });
+
+      // Refresh bookings
+      fetchBookings();
+    } catch (error) {
+      console.error("Cancellation error:", error);
+      toast({
+        title: "Cancellation Failed",
+        description: "Failed to cancel booking. Please contact support.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  useEffect(() => {
+    fetchBookings();
+  }, [user]);
+
+  const formatDuration = (minutes: number) => {
+    const hours = Math.floor(minutes / 60);
+    const mins = minutes % 60;
+    return `${hours}h ${mins}m`;
+  };
+
+  const formatDate = (dateStr: string, timeStr: string) => {
+    const date = new Date(`${dateStr}T${timeStr}`);
+    return date.toLocaleDateString('en-US', { 
+      weekday: 'short', 
+      month: 'long', 
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+  };
+
+  const upcomingBookings = bookings.filter(booking => 
+    booking.booking_status === "confirmed" && 
+    new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`) > new Date()
+  );
+  
+  const pastBookings = bookings.filter(booking => 
+    booking.booking_status === "completed" || 
+    booking.booking_status === "cancelled" ||
+    new Date(`${booking.showtimes.show_date}T${booking.showtimes.show_time}`) <= new Date()
+  );
 
   const currentBookings = activeTab === "upcoming" ? upcomingBookings : pastBookings;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+        <Navbar />
+        <div className="pt-32 flex items-center justify-center">
+          <div className="text-white">Loading your bookings...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
@@ -110,67 +296,87 @@ const MyBookings = () => {
               <CardContent className="p-6">
                 <div className="flex flex-col md:flex-row gap-6">
                   {/* Movie Poster */}
-                  <div className="w-24 h-32 bg-gradient-to-br from-slate-600 to-slate-800 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <span className="text-slate-400 text-xs">Poster</span>
+                  <div className="w-24 h-32 flex-shrink-0">
+                    <img 
+                      src={booking.showtimes.movies.poster_url || '/placeholder.svg'} 
+                      alt={booking.showtimes.movies.title}
+                      className="w-full h-full object-cover rounded-lg"
+                    />
                   </div>
 
                   {/* Booking Details */}
                   <div className="flex-1 space-y-4">
                     <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
                       <div>
-                        <h3 className="text-xl font-bold text-white mb-2">{booking.movie}</h3>
-                        <p className="text-gray-400 mb-3">{booking.duration}</p>
+                        <h3 className="text-xl font-bold text-white mb-2">{booking.showtimes.movies.title}</h3>
+                        <p className="text-gray-400 mb-3">{formatDuration(booking.showtimes.movies.duration)}</p>
                         
                         <div className="flex flex-col gap-2 text-sm text-gray-300">
                           <div className="flex items-center gap-2">
                             <Calendar className="w-4 h-4" />
-                            <span>{booking.date}</span>
+                            <span>{formatDate(booking.showtimes.show_date, booking.showtimes.show_time)}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <MapPin className="w-4 h-4" />
+                            <span>{booking.showtimes.theaters.name} - {booking.showtimes.theaters.location}</span>
                           </div>
                         </div>
                       </div>
 
                       <div className="text-right">
                         <div className="text-2xl font-bold text-white mb-2">
-                          ${booking.price}
+                          ${booking.total_amount}
                         </div>
-                        {booking.paymentStatus === "pending" && (
-                          <Button className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6">
+                        {booking.payment_status === "pending" && activeTab === "upcoming" && (
+                          <Button 
+                            onClick={() => processPayment(booking.id)}
+                            className="bg-red-600 hover:bg-red-700 text-white rounded-full px-6"
+                          >
                             Pay Now
                           </Button>
                         )}
-                        {booking.paymentStatus === "paid" && (
+                        {booking.payment_status === "completed" && (
                           <Badge className="bg-green-600 text-white">Paid</Badge>
+                        )}
+                        {booking.booking_status === "cancelled" && (
+                          <Badge className="bg-gray-600 text-white">Cancelled</Badge>
                         )}
                       </div>
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-4 text-sm text-gray-300">
                       <div>
-                        <span className="font-medium">Total Tickets: </span>
-                        <span>{booking.tickets}</span>
+                        <span className="font-medium">Booking Reference: </span>
+                        <span>{booking.booking_reference}</span>
                       </div>
                       <div>
-                        <span className="font-medium">Seat Number: </span>
+                        <span className="font-medium">Seats: </span>
                         <span>{booking.seats.join(", ")}</span>
                       </div>
                     </div>
 
-                    {activeTab === "upcoming" && (
+                    {activeTab === "upcoming" && booking.booking_status === "confirmed" && (
                       <div className="flex gap-3 pt-2">
                         <Button 
+                          onClick={() => downloadTicket(booking)}
                           variant="outline" 
                           size="sm"
                           className="border-slate-600 text-gray-300 hover:bg-slate-700"
                         >
+                          <Download className="w-4 h-4 mr-2" />
                           Download Ticket
                         </Button>
-                        <Button 
-                          variant="outline" 
-                          size="sm"
-                          className="border-red-600 text-red-400 hover:bg-red-600/20"
-                        >
-                          Cancel Booking
-                        </Button>
+                        {booking.payment_status !== "pending" && (
+                          <Button 
+                            onClick={() => cancelBooking(booking.id)}
+                            variant="outline" 
+                            size="sm"
+                            className="border-red-600 text-red-400 hover:bg-red-600/20"
+                          >
+                            <X className="w-4 h-4 mr-2" />
+                            Cancel Booking
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
