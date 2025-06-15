@@ -7,6 +7,19 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { SeatSelector } from "@/components/booking/SeatSelector";
 import Navbar from "@/components/Navbar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Calendar as CalendarIcon } from "lucide-react";
+import { format } from "date-fns";
+
+interface Movie {
+  id: string;
+  title: string;
+  genre: string;
+  duration: number;
+  price: number;
+  poster_url: string | null;
+}
 
 interface Showtime {
   id: string;
@@ -30,11 +43,15 @@ interface Showtime {
 }
 
 const SeatSelection = () => {
-  const { movieId, date } = useParams();
+  const { movieId, date: dateParam } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { toast } = useToast();
   
+  const [movie, setMovie] = useState<Movie | null>(null);
+  const [selectedDate, setSelectedDate] = useState<Date>(
+    dateParam ? new Date(dateParam.replace(/-/g, "/")) : new Date()
+  );
   const [showtimes, setShowtimes] = useState<Showtime[]>([]);
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null);
   const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
@@ -46,51 +63,91 @@ const SeatSelection = () => {
       navigate('/auth');
       return;
     }
-    fetchShowtimes();
-  }, [movieId, date, user, navigate]);
 
-  const fetchShowtimes = async () => {
-    try {
-      const targetDate = date || new Date().toISOString().split('T')[0];
-      
-      const { data, error } = await supabase
-        .from("showtimes")
-        .select(`
-          *,
-          movies (title, genre, duration, price, poster_url),
-          theaters (name, location)
-        `)
-        .eq("movie_id", movieId)
-        .eq("show_date", targetDate);
+    const fetchData = async () => {
+      setLoading(true);
+      setShowtimes([]);
+      setSelectedShowtime(null);
 
-      if (error) throw error;
-
-      // Transform the data to match our interface
-      const transformedShowtimes = data?.map(showtime => ({
-        ...showtime,
-        available_seats: Array.isArray(showtime.available_seats) 
-          ? showtime.available_seats as string[] 
-          : JSON.parse(showtime.available_seats as string),
-        occupied_seats: Array.isArray(showtime.occupied_seats) 
-          ? showtime.occupied_seats as string[] 
-          : JSON.parse(showtime.occupied_seats as string)
-      })) as Showtime[];
-
-      setShowtimes(transformedShowtimes || []);
-      if (transformedShowtimes && transformedShowtimes.length > 0) {
-        setSelectedShowtime(transformedShowtimes[0]);
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (!movieId || !uuidRegex.test(movieId)) {
+        console.error("Invalid movie ID format:", movieId);
+        toast({
+          title: "Invalid Movie ID",
+          description: "Could not fetch data. The movie ID in the URL is not valid.",
+          variant: "destructive",
+        });
+        setMovie(null);
+        setLoading(false);
+        return;
       }
-    } catch (error: any) {
-      console.error("Error fetching showtimes:", error);
-      toast({
-        title: "Error",
-        description: "Failed to fetch showtimes",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+      
+      if (!movie || movie.id !== movieId) {
+        const { data: movieData, error: movieError } = await supabase
+          .from("movies")
+          .select('*')
+          .eq('id', movieId)
+          .single();
+        
+        if (movieError) {
+          console.error("Error fetching movie data:", movieError);
+          toast({
+            title: "Error",
+            description: "Failed to fetch movie details.",
+            variant: "destructive",
+          });
+          setMovie(null);
+          setLoading(false);
+          return;
+        }
+        setMovie(movieData as Movie);
+      }
+
+      try {
+        const targetDate = format(selectedDate, 'yyyy-MM-dd');
+        
+        const { data, error } = await supabase
+          .from("showtimes")
+          .select(`
+            *,
+            movies (title, genre, duration, price, poster_url),
+            theaters (name, location)
+          `)
+          .eq("movie_id", movieId)
+          .eq("show_date", targetDate);
+
+        if (error) throw error;
+
+        const transformedShowtimes = data?.map(showtime => ({
+          ...showtime,
+          available_seats: Array.isArray(showtime.available_seats) 
+            ? showtime.available_seats as string[] 
+            : JSON.parse(showtime.available_seats as string),
+          occupied_seats: Array.isArray(showtime.occupied_seats) 
+            ? showtime.occupied_seats as string[] 
+            : JSON.parse(showtime.occupied_seats as string)
+        })) as Showtime[];
+
+        setShowtimes(transformedShowtimes || []);
+        if (transformedShowtimes && transformedShowtimes.length > 0) {
+          setSelectedShowtime(transformedShowtimes[0]);
+        } else {
+          setSelectedShowtime(null);
+        }
+      } catch (error: any) {
+        console.error("Error fetching showtimes:", error);
+        toast({
+          title: "Error",
+          description: "Failed to fetch showtimes",
+          variant: "destructive",
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, [movieId, selectedDate, user, navigate, toast]);
 
   const handleBooking = async () => {
     if (!selectedShowtime || selectedSeats.length === 0 || !user) return;
@@ -151,6 +208,13 @@ const SeatSelection = () => {
     }
   };
 
+  const handleDateChange = (date: Date | undefined) => {
+    if (date) {
+      setSelectedDate(date);
+      navigate(`/booking/${movieId}/${format(date, "yyyy-MM-dd")}`, { replace: true });
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
@@ -162,12 +226,12 @@ const SeatSelection = () => {
     );
   }
 
-  if (!selectedShowtime) {
+  if (!movie && !loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
         <Navbar />
         <div className="pt-20 px-8 md:px-16 lg:px-24">
-          <div className="text-white text-center">No showtimes available</div>
+          <div className="text-white text-center">Invalid movie ID. Please check the URL or go back to select a movie.</div>
         </div>
       </div>
     );
@@ -180,74 +244,106 @@ const SeatSelection = () => {
         <div className="max-w-6xl mx-auto">
           <Card className="bg-slate-800/50 border-slate-700 mb-6">
             <CardHeader>
-              <CardTitle className="text-white text-2xl">
-                {selectedShowtime.movies.title}
-              </CardTitle>
-              <div className="text-slate-300">
-                <p>{selectedShowtime.theaters.name} - {selectedShowtime.theaters.location}</p>
-                <p>{selectedShowtime.show_date} at {selectedShowtime.show_time}</p>
-                <p>Price: ${selectedShowtime.movies.price} per seat</p>
-              </div>
+              {movie && (
+                <CardTitle className="text-white text-2xl mb-4">
+                  {movie.title}
+                </CardTitle>
+              )}
+               <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant={"outline"} className="w-full md:w-[280px] justify-start text-left font-normal bg-slate-700 border-slate-600 text-white hover:bg-slate-600">
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {selectedDate ? format(selectedDate, "PPP") : <span>Pick a date</span>}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0 bg-slate-800 border-slate-700 text-white" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={selectedDate}
+                    onSelect={handleDateChange}
+                    initialFocus
+                    className="[&_button]:text-white"
+                  />
+                </PopoverContent>
+              </Popover>
             </CardHeader>
-          </Card>
-
-          {/* Showtime Selection */}
-          {showtimes.length > 1 && (
-            <Card className="bg-slate-800/50 border-slate-700 mb-6">
-              <CardHeader>
-                <CardTitle className="text-white">Select Showtime</CardTitle>
-              </CardHeader>
+            {selectedShowtime && (
               <CardContent>
-                <div className="flex gap-2 flex-wrap">
-                  {showtimes.map((showtime) => (
-                    <Button
-                      key={showtime.id}
-                      variant={selectedShowtime.id === showtime.id ? "default" : "outline"}
-                      onClick={() => {
-                        setSelectedShowtime(showtime);
-                        setSelectedSeats([]);
-                      }}
-                      className="bg-slate-700 border-slate-600 text-white hover:bg-slate-600"
-                    >
-                      {showtime.show_time}
-                    </Button>
-                  ))}
+                <div className="text-slate-300">
+                  <p>{selectedShowtime.theaters.name} - {selectedShowtime.theaters.location}</p>
+                  <p>Price: ${selectedShowtime.movies.price} per seat</p>
                 </div>
               </CardContent>
-            </Card>
+            )}
+          </Card>
+
+          {!loading && showtimes.length === 0 && (
+             <Card className="bg-slate-800/50 border-slate-700 mb-6">
+               <CardContent className="pt-6">
+                 <p className="text-white text-center">No showtimes available for the selected date.</p>
+               </CardContent>
+             </Card>
           )}
 
-          {/* Seat Selection */}
-          <Card className="bg-slate-800/50 border-slate-700">
-            <CardHeader>
-              <CardTitle className="text-white">Select Your Seats</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <SeatSelector
-                availableSeats={selectedShowtime.available_seats}
-                occupiedSeats={selectedShowtime.occupied_seats}
-                selectedSeats={selectedSeats}
-                onSeatsChange={setSelectedSeats}
-                ticketPrice={selectedShowtime.movies.price}
-              />
-              
-              {selectedSeats.length > 0 && (
-                <div className="mt-6 p-4 bg-slate-700/50 rounded-lg">
-                  <div className="text-white">
-                    <p><strong>Selected Seats:</strong> {selectedSeats.join(', ')}</p>
-                    <p><strong>Total Amount:</strong> ${(selectedSeats.length * selectedShowtime.movies.price).toFixed(2)}</p>
-                  </div>
-                  <Button
-                    onClick={handleBooking}
-                    disabled={booking}
-                    className="w-full mt-4 bg-red-600 hover:bg-red-700"
-                  >
-                    {booking ? "Processing..." : `Book ${selectedSeats.length} Seat(s)`}
-                  </Button>
-                </div>
+          {showtimes.length > 0 && selectedShowtime && (
+            <>
+              {showtimes.length > 1 && (
+                <Card className="bg-slate-800/50 border-slate-700 mb-6">
+                  <CardHeader>
+                    <CardTitle className="text-white">Select Showtime</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex gap-2 flex-wrap">
+                      {showtimes.map((showtime) => (
+                        <Button
+                          key={showtime.id}
+                          variant={selectedShowtime.id === showtime.id ? "default" : "outline"}
+                          onClick={() => {
+                            setSelectedShowtime(showtime);
+                            setSelectedSeats([]);
+                          }}
+                          className={`${selectedShowtime.id === showtime.id ? 'bg-red-600 hover:bg-red-700' : 'bg-slate-700 hover:bg-slate-600'} border-slate-600 text-white`}
+                        >
+                          {showtime.show_time}
+                        </Button>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
               )}
-            </CardContent>
-          </Card>
+
+              <Card className="bg-slate-800/50 border-slate-700">
+                <CardHeader>
+                  <CardTitle className="text-white">Select Your Seats for {selectedShowtime.show_time}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <SeatSelector
+                    availableSeats={selectedShowtime.available_seats}
+                    occupiedSeats={selectedShowtime.occupied_seats}
+                    selectedSeats={selectedSeats}
+                    onSeatsChange={setSelectedSeats}
+                    ticketPrice={selectedShowtime.movies.price}
+                  />
+                  
+                  {selectedSeats.length > 0 && (
+                    <div className="mt-6 p-4 bg-slate-700/50 rounded-lg">
+                      <div className="text-white">
+                        <p><strong>Selected Seats:</strong> {selectedSeats.join(', ')}</p>
+                        <p><strong>Total Amount:</strong> ${(selectedSeats.length * selectedShowtime.movies.price).toFixed(2)}</p>
+                      </div>
+                      <Button
+                        onClick={handleBooking}
+                        disabled={booking}
+                        className="w-full mt-4 bg-red-600 hover:bg-red-700"
+                      >
+                        {booking ? "Processing..." : `Book ${selectedSeats.length} Seat(s)`}
+                      </Button>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </>
+          )}
         </div>
       </div>
     </div>
