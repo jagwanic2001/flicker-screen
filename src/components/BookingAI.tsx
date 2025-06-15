@@ -98,6 +98,9 @@ const BookingAI = () => {
     if (!bookingSuggestion || !user) return;
 
     try {
+      // Generate a unique booking reference
+      const bookingRef = `QS-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
       // Create booking
       const { data: booking, error: bookingError } = await supabase
         .from("bookings")
@@ -107,7 +110,8 @@ const BookingAI = () => {
           seats: bookingSuggestion.seats,
           total_amount: bookingSuggestion.price,
           payment_status: "pending",
-          booking_status: "confirmed"
+          booking_status: "confirmed",
+          booking_reference: bookingRef
         })
         .select()
         .single();
