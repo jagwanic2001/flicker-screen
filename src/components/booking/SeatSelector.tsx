@@ -1,18 +1,15 @@
-
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 interface SeatSelectorProps {
   availableSeats: string[];
   occupiedSeats: string[];
+  selectedSeats: string[];
   onSeatsChange: (selectedSeats: string[]) => void;
   ticketPrice: number;
 }
 
-export const SeatSelector = ({ availableSeats, occupiedSeats, onSeatsChange, ticketPrice }: SeatSelectorProps) => {
-  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
-
+export const SeatSelector = ({ availableSeats, occupiedSeats, selectedSeats, onSeatsChange, ticketPrice }: SeatSelectorProps) => {
   const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
   const seatsPerRow = 9;
 
@@ -26,7 +23,6 @@ export const SeatSelector = ({ availableSeats, occupiedSeats, onSeatsChange, tic
       newSelectedSeats = [...selectedSeats, seatId];
     }
     
-    setSelectedSeats(newSelectedSeats);
     onSeatsChange(newSelectedSeats);
   };
 

@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -105,11 +104,11 @@ const SeatSelection = () => {
         .insert({
           user_id: user.id,
           showtime_id: selectedShowtime.id,
-          seats: JSON.stringify(selectedSeats),
+          seats: selectedSeats,
           total_amount: totalAmount,
           booking_status: 'confirmed',
           payment_status: 'completed'
-        })
+        } as any) // Bypassing TypeScript error for booking_reference, which is set by a database trigger.
         .select()
         .single();
 
@@ -124,8 +123,8 @@ const SeatSelection = () => {
       await supabase
         .from("showtimes")
         .update({
-          available_seats: JSON.stringify(updatedAvailableSeats),
-          occupied_seats: JSON.stringify(updatedOccupiedSeats)
+          available_seats: updatedAvailableSeats,
+          occupied_seats: updatedOccupiedSeats
         })
         .eq("id", selectedShowtime.id);
 
@@ -228,7 +227,8 @@ const SeatSelection = () => {
                 availableSeats={selectedShowtime.available_seats}
                 occupiedSeats={selectedShowtime.occupied_seats}
                 selectedSeats={selectedSeats}
-                onSeatSelect={setSelectedSeats}
+                onSeatsChange={setSelectedSeats}
+                ticketPrice={selectedShowtime.movies.price}
               />
               
               {selectedSeats.length > 0 && (
