@@ -193,10 +193,33 @@ const handler = async (req: Request): Promise<Response> => {
           </div>
         </body>
         </html>
+      `,
+      textContent: `
+QuickShow Cinema - Your E-Ticket
+
+${booking.showtimes.movies.title}
+ADMIT ONE
+
+Reference: ${booking.booking_reference}
+Theater: ${booking.showtimes.theaters.name}
+Location: ${booking.showtimes.theaters.location}
+Date: ${new Date(booking.showtimes.show_date).toLocaleDateString()}
+Time: ${booking.showtimes.show_time}
+Seats: ${seats.join(', ')}
+Customer: ${customerName}
+Total Paid: $${booking.total_amount}
+
+How to Use Your E-Ticket:
+- Show this email or the QR code at the theater entrance
+- Arrive 15 minutes before showtime
+- Bring a valid ID that matches the booking name
+- Keep your phone charged or print this email
+
+Thank you for choosing QuickShow Cinema!
       `
     };
 
-    console.log("Sending e-ticket email with data:", JSON.stringify(emailData, null, 2));
+    console.log("Sending e-ticket email with Brevo API...");
 
     const response = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
@@ -209,18 +232,24 @@ const handler = async (req: Request): Promise<Response> => {
     });
 
     console.log("Brevo response status:", response.status);
-    console.log("Brevo response headers:", Object.fromEntries(response.headers.entries()));
+    
+    const responseText = await response.text();
+    console.log("Brevo response body:", responseText);
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("Brevo API error:", errorText);
-      throw new Error(`Brevo API error: ${response.status} - ${errorText}`);
+      console.error("Brevo API error:", responseText);
+      throw new Error(`Brevo API error: ${response.status} - ${responseText}`);
     }
 
-    const result = await response.json();
+    const result = JSON.parse(responseText);
     console.log("E-ticket email sent successfully:", result);
 
-    return new Response(JSON.stringify({ success: true, result, emailSent: true }), {
+    return new Response(JSON.stringify({ 
+      success: true, 
+      result, 
+      emailSent: true,
+      message: "E-ticket email sent successfully"
+    }), {
       status: 200,
       headers: {
         "Content-Type": "application/json",
@@ -233,7 +262,8 @@ const handler = async (req: Request): Promise<Response> => {
       JSON.stringify({ 
         error: error.message,
         details: error.stack,
-        success: false
+        success: false,
+        emailSent: false
       }),
       {
         status: 500,
