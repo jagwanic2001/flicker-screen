@@ -31,7 +31,7 @@ const BookingAI = () => {
     {
       id: "1",
       role: "assistant",
-      content: "Hello! I'm your QuickShow Cinema AI assistant. I can help you book tickets, check your upcoming bookings, cancel reservations by movie name, and answer questions about movies and showtimes. What would you like to do today?",
+      content: "Hello! I'm your QuickShow Cinema AI assistant. I can help you book tickets (1 or 2 tickets), check your upcoming bookings, cancel reservations by movie name, and answer questions about movies and showtimes. What would you like to do today?",
       timestamp: new Date(),
     },
   ]);
@@ -170,10 +170,11 @@ const BookingAI = () => {
 
       setBookingSuggestion(null);
 
+      const ticketText = bookingSuggestion.seats.length === 1 ? "ticket" : "tickets";
       const successMessage: Message = {
         id: Date.now().toString(),
         role: "assistant",
-        content: `Great! I've successfully booked your tickets for ${bookingSuggestion.movie}. Your booking reference is ${booking.booking_reference}. I've sent you both a confirmation email and your e-tickets. You can also view and manage your booking in the "My Bookings" section.`,
+        content: `Great! I've successfully booked your ${ticketText} for ${bookingSuggestion.movie}. Your booking reference is ${booking.booking_reference}. I've sent you both a confirmation email and your e-tickets. You can also view and manage your booking in the "My Bookings" section.`,
         timestamp: new Date(),
       };
 
@@ -270,7 +271,7 @@ const BookingAI = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4" />
-                  <span>Seats: {bookingSuggestion.seats.join(", ")}</span>
+                  <span>Seats: {bookingSuggestion.seats.join(", ")} ({bookingSuggestion.seats.length} ticket{bookingSuggestion.seats.length > 1 ? 's' : ''})</span>
                 </div>
                 <div className="text-lg font-semibold text-white">
                   Total: ${bookingSuggestion.price}
@@ -301,7 +302,7 @@ const BookingAI = () => {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={handleKeyPress}
-            placeholder="Ask me about movies, bookings, or say 'cancel [movie name]' to cancel..."
+            placeholder="Ask me about movies, bookings (1 or 2 tickets), or say 'cancel [movie name]' to cancel..."
             className="flex-1 bg-slate-700 border-slate-600 text-white"
             disabled={isLoading}
           />

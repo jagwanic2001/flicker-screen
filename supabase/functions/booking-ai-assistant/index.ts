@@ -1,4 +1,3 @@
-
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.50.0';
 
@@ -107,9 +106,20 @@ function analyzeIntent(message: string): string {
 
 async function handleBookingRequest(message: string, userId?: string) {
   try {
-    // Extract movie name from message
+    // Extract movie name and ticket count from message
     const movieMatch = message.match(/(?:book|ticket|movie|watch)\s+(?:for\s+)?["']?([^"']+)["']?/i);
     const movieName = movieMatch ? movieMatch[1].trim() : null;
+    
+    // Check for specific ticket count in message
+    const oneTicketMatch = message.match(/(?:one|1|single)\s+ticket/i);
+    const twoTicketMatch = message.match(/(?:two|2|double|couple)\s+ticket/i);
+    
+    let suggestedTicketCount = 1; // Default to 1 ticket
+    if (twoTicketMatch) {
+      suggestedTicketCount = 2;
+    } else if (oneTicketMatch) {
+      suggestedTicketCount = 1;
+    }
 
     // Get available movies and showtimes
     const { data: movies, error } = await supabase
@@ -144,27 +154,28 @@ async function handleBookingRequest(message: string, userId?: string) {
           ? showtime.available_seats 
           : JSON.parse(showtime.available_seats);
 
-        if (availableSeats.length >= 2) {
+        if (availableSeats.length >= suggestedTicketCount) {
           suggestion = {
             movie: movie.title,
             theater: showtime.theaters.name,
             date: showtime.show_date,
             time: showtime.show_time,
-            seats: availableSeats.slice(0, 2),
-            price: movie.price * 2,
+            seats: availableSeats.slice(0, suggestedTicketCount),
+            price: movie.price * suggestedTicketCount,
             showtimeId: showtime.id
           };
 
-          response = `Great! I found "${movie.title}" available at ${showtime.theaters.name}. I can book 2 seats for you on ${showtime.show_date} at ${showtime.show_time}. The total cost would be $${movie.price * 2}. Would you like me to proceed with this booking?`;
+          const ticketText = suggestedTicketCount === 1 ? "1 ticket" : "2 tickets";
+          response = `Great! I found "${movie.title}" available at ${showtime.theaters.name}. I can book ${ticketText} for you on ${showtime.show_date} at ${showtime.show_time}. The total cost would be $${movie.price * suggestedTicketCount}. Would you like me to proceed with this booking?`;
         } else {
-          response = `I found "${movie.title}" but unfortunately there are no available seats for the current showtime. Please check other showtimes or movies.`;
+          response = `I found "${movie.title}" but unfortunately there are not enough available seats for ${suggestedTicketCount} ticket(s). Please check other showtimes or movies.`;
         }
       } else {
-        response = `I couldn't find "${movieName}" in our current listings. Here are some available movies: ${movies.map(m => m.title).join(", ")}. Which one would you like to book?`;
+        response = `I couldn't find "${movieName}" in our current listings. Here are some available movies: ${movies.map(m => m.title).join(", ")}. Which one would you like to book? You can specify if you want 1 or 2 tickets.`;
       }
     } else {
       const movieList = movies?.map(m => `${m.title} (${m.genre})`).join(", ") || "No movies available";
-      response = `Here are our currently available movies: ${movieList}. Which movie would you like to book tickets for?`;
+      response = `Here are our currently available movies: ${movieList}. Which movie would you like to book tickets for? Please let me know if you want 1 or 2 tickets.`;
     }
 
     return { response, suggestion };
@@ -357,7 +368,7 @@ async function handleMovieInfo(message: string) {
       return `${movie.title} (${movie.genre}) - ${movie.duration} min, $${movie.price}. ${showtimes}`;
     }).join("\n\n");
 
-    return `Here are our current movies:\n\n${movieInfo}\n\nWould you like to book tickets for any of these movies?`;
+    return `Here are our current movies:\n\n${movieInfo}\n\nWould you like to book tickets for any of these movies? You can specify if you want 1 or 2 tickets.`;
   } catch (error) {
     console.error("Movie info error:", error);
     return "I'm having trouble getting movie information. Please visit our Movies page for the latest showtimes and details.";
@@ -366,9 +377,9 @@ async function handleMovieInfo(message: string) {
 
 async function handleGeneralQuery(message: string) {
   const responses = [
-    "I'm here to help you with movie bookings! I can help you book tickets, check your bookings, cancel reservations by movie name, and provide movie information. What would you like to do?",
-    "Welcome to QuickShow Cinema! I can assist you with booking tickets, managing your reservations, cancelling specific movie bookings, and answering questions about our movies and showtimes. How can I help you today?",
-    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets, checking your reservations, or cancelling bookings by telling me which movie to cancel. What interests you?",
+    "I'm here to help you with movie bookings! I can help you book 1 or 2 tickets, check your bookings, cancel reservations by movie name, and provide movie information. What would you like to do?",
+    "Welcome to QuickShow Cinema! I can assist you with booking 1 or 2 tickets, managing your reservations, cancelling specific movie bookings, and answering questions about our movies and showtimes. How can I help you today?",
+    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets (1 or 2), checking your reservations, or cancelling bookings by telling me which movie to cancel. What interests you?",
   ];
   
   return responses[Math.floor(Math.random() * responses.length)];
