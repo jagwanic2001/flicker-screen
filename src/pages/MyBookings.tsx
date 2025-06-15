@@ -1,4 +1,3 @@
-
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -88,6 +87,8 @@ const MyBookings = () => {
 
   const processPayment = async (bookingId: string) => {
     try {
+      console.log("Processing payment for booking:", bookingId);
+      
       // Update payment status to completed
       const { error } = await supabase
         .from("bookings")
@@ -96,8 +97,10 @@ const MyBookings = () => {
 
       if (error) throw error;
 
+      console.log("Payment status updated, sending ticket email...");
+
       // Send ticket email
-      const { error: emailError } = await supabase.functions.invoke('send-ticket-email', {
+      const { data: emailData, error: emailError } = await supabase.functions.invoke('send-ticket-email', {
         body: { bookingId }
       });
 
@@ -108,6 +111,7 @@ const MyBookings = () => {
           description: "Payment completed but failed to send ticket email. You can download your ticket below.",
         });
       } else {
+        console.log("Ticket email sent successfully:", emailData);
         toast({
           title: "Payment Successful",
           description: "Payment completed and ticket sent to your email!",

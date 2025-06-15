@@ -1,7 +1,12 @@
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.50.0';
 
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY");
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+const supabase = createClient(supabaseUrl, supabaseKey);
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,23 +15,7 @@ const corsHeaders = {
 };
 
 interface TicketEmailRequest {
-  customerEmail: string;
-  customerName: string;
-  booking: {
-    booking_reference: string;
-    total_amount: number;
-    seats: string[];
-    showtimes: {
-      show_date: string;
-      show_time: string;
-      movies: {
-        title: string;
-      };
-      theaters: {
-        name: string;
-      };
-    };
-  };
+  bookingId: string;
 }
 
 const handler = async (req: Request): Promise<Response> => {
@@ -35,7 +24,43 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
-    const { customerEmail, customerName, booking }: TicketEmailRequest = await req.json();
+    const { bookingId }: TicketEmailRequest = await req.json();
+    console.log("Processing ticket email for:", bookingId);
+
+    // Fetch booking details with related data
+    const { data: booking, error } = await supabase
+      .from("bookings")
+      .select(`
+        *,
+        showtimes:showtime_id (
+          show_date,
+          show_time,
+          movies:movie_id (
+            title
+          ),
+          theaters:theater_id (
+            name,
+            location
+          )
+        ),
+        profiles:user_id (
+          email,
+          full_name
+        )
+      `)
+      .eq("id", bookingId)
+      .single();
+
+    if (error || !booking) {
+      console.error("Error fetching booking:", error);
+      throw new Error("Booking not found");
+    }
+
+    console.log("Booking data for ticket:", booking);
+
+    const customerEmail = booking.profiles.email;
+    const customerName = booking.profiles.full_name;
+    const seats = Array.isArray(booking.seats) ? booking.seats : JSON.parse(booking.seats);
 
     const generateQRCode = (text: string) => {
       return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(text)}`;
@@ -76,7 +101,7 @@ const handler = async (req: Request): Promise<Response> => {
                   <p style="margin: 5px 0;"><strong>Theater:</strong> ${booking.showtimes.theaters.name}</p>
                   <p style="margin: 5px 0;"><strong>Date:</strong> ${booking.showtimes.show_date}</p>
                   <p style="margin: 5px 0;"><strong>Time:</strong> ${booking.showtimes.show_time}</p>
-                  <p style="margin: 5px 0;"><strong>Seats:</strong> ${booking.seats.join(', ')}</p>
+                  <p style="margin: 5px 0;"><strong>Seats:</strong> ${seats.join(', ')}</p>
                   <p style="margin: 5px 0;"><strong>Customer:</strong> ${customerName}</p>
                 </div>
                 <div style="text-align: center; margin-left: 20px;">
@@ -120,10 +145,13 @@ const handler = async (req: Request): Promise<Response> => {
     });
 
     if (!response.ok) {
+      const errorText = await response.text();
+      console.error("Brevo API error:", errorText);
       throw new Error(`Brevo API error: ${response.statusText}`);
     }
 
     const result = await response.json();
+    console.log("Ticket email sent successfully:", result);
 
     return new Response(JSON.stringify({ success: true, result }), {
       status: 200,
