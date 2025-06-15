@@ -104,21 +104,79 @@ function analyzeIntent(message: string): string {
   return "general";
 }
 
+function parseMovieAndTickets(message: string): { movieName: string | null, ticketCount: number } {
+  const lowerMessage = message.toLowerCase();
+  
+  // Enhanced patterns to extract ticket count from various formats
+  const ticketPatterns = [
+    // "book minecraft 2", "book minecraft 3 tickets", etc.
+    /(?:book|ticket|movie|watch)\s+(.+?)\s+(\d+)(?:\s+tickets?)?$/i,
+    // "book 2 tickets for minecraft", "book 3 tickets for minecraft"
+    /(?:book|ticket)\s+(\d+)\s+tickets?\s+(?:for\s+)?(.+)/i,
+    // "2 tickets for minecraft", "3 tickets minecraft"
+    /(\d+)\s+tickets?\s+(?:for\s+)?(.+)/i,
+    // "minecraft 2 tickets", "minecraft 3"
+    /(.+?)\s+(\d+)(?:\s+tickets?)?$/i
+  ];
+
+  for (const pattern of ticketPatterns) {
+    const match = lowerMessage.match(pattern);
+    if (match) {
+      if (pattern.source.includes('(\\d+)\\s+tickets?\\s+')) {
+        // Pattern where number comes first: "2 tickets for minecraft"
+        const ticketCount = parseInt(match[1]);
+        const movieName = match[2].trim();
+        if (ticketCount >= 1 && ticketCount <= 10 && movieName.length > 0) {
+          return { movieName, ticketCount };
+        }
+      } else {
+        // Pattern where movie comes first: "minecraft 2"
+        const movieName = match[1].trim();
+        const ticketCount = parseInt(match[2]);
+        if (ticketCount >= 1 && ticketCount <= 10 && movieName.length > 0) {
+          return { movieName, ticketCount };
+        }
+      }
+    }
+  }
+
+  // Fallback: look for explicit ticket mentions
+  const explicitTicketMatch = lowerMessage.match(/(?:one|1|single)\s+ticket/i);
+  if (explicitTicketMatch) {
+    return { movieName: null, ticketCount: 1 };
+  }
+
+  const twoTicketMatch = lowerMessage.match(/(?:two|2|double|couple)\s+tickets?/i);
+  if (twoTicketMatch) {
+    return { movieName: null, ticketCount: 2 };
+  }
+
+  // Extract just movie name without ticket count
+  const movieOnlyMatch = lowerMessage.match(/(?:book|ticket|movie|watch)\s+(?:for\s+)?["']?([^"']+?)["']?(?:\s+(?:movie|film|show))?$/i);
+  if (movieOnlyMatch) {
+    const movieName = movieOnlyMatch[1].trim();
+    // Make sure it's not just a number
+    if (movieName && !/^\d+$/.test(movieName)) {
+      return { movieName, ticketCount: 1 }; // Default to 1 ticket
+    }
+  }
+
+  return { movieName: null, ticketCount: 1 };
+}
+
 async function handleBookingRequest(message: string, userId?: string) {
   try {
-    // Extract movie name and ticket count from message
-    const movieMatch = message.match(/(?:book|ticket|movie|watch)\s+(?:for\s+)?["']?([^"']+)["']?/i);
-    const movieName = movieMatch ? movieMatch[1].trim() : null;
+    // Enhanced parsing for movie name and ticket count
+    const { movieName, ticketCount } = parseMovieAndTickets(message);
     
-    // Check for specific ticket count in message
-    const oneTicketMatch = message.match(/(?:one|1|single)\s+ticket/i);
-    const twoTicketMatch = message.match(/(?:two|2|double|couple)\s+ticket/i);
-    
-    let suggestedTicketCount = 1; // Default to 1 ticket
-    if (twoTicketMatch) {
-      suggestedTicketCount = 2;
-    } else if (oneTicketMatch) {
-      suggestedTicketCount = 1;
+    console.log("Parsed booking request:", { movieName, ticketCount });
+
+    // Validate ticket count (limit to reasonable numbers)
+    if (ticketCount > 10) {
+      return {
+        response: "I can only book up to 10 tickets at a time. Please specify a number between 1 and 10.",
+        suggestion: null
+      };
     }
 
     // Get available movies and showtimes
@@ -143,9 +201,10 @@ async function handleBookingRequest(message: string, userId?: string) {
     let suggestion = null;
 
     if (movieName && movies) {
-      // Find matching movie
+      // Find matching movie (more flexible matching)
       const movie = movies.find(m => 
-        m.title.toLowerCase().includes(movieName.toLowerCase())
+        m.title.toLowerCase().includes(movieName.toLowerCase()) ||
+        movieName.toLowerCase().includes(m.title.toLowerCase())
       );
 
       if (movie && movie.showtimes.length > 0) {
@@ -154,28 +213,29 @@ async function handleBookingRequest(message: string, userId?: string) {
           ? showtime.available_seats 
           : JSON.parse(showtime.available_seats);
 
-        if (availableSeats.length >= suggestedTicketCount) {
+        if (availableSeats.length >= ticketCount) {
           suggestion = {
             movie: movie.title,
             theater: showtime.theaters.name,
             date: showtime.show_date,
             time: showtime.show_time,
-            seats: availableSeats.slice(0, suggestedTicketCount),
-            price: movie.price * suggestedTicketCount,
+            seats: availableSeats.slice(0, ticketCount),
+            price: movie.price * ticketCount,
             showtimeId: showtime.id
           };
 
-          const ticketText = suggestedTicketCount === 1 ? "1 ticket" : "2 tickets";
-          response = `Great! I found "${movie.title}" available at ${showtime.theaters.name}. I can book ${ticketText} for you on ${showtime.show_date} at ${showtime.show_time}. The total cost would be $${movie.price * suggestedTicketCount}. Would you like me to proceed with this booking?`;
+          const ticketText = ticketCount === 1 ? "1 ticket" : `${ticketCount} tickets`;
+          response = `Great! I found "${movie.title}" available at ${showtime.theaters.name}. I can book ${ticketText} for you on ${showtime.show_date} at ${showtime.show_time}. The total cost would be $${movie.price * ticketCount}. Would you like me to proceed with this booking?`;
         } else {
-          response = `I found "${movie.title}" but unfortunately there are not enough available seats for ${suggestedTicketCount} ticket(s). Please check other showtimes or movies.`;
+          response = `I found "${movie.title}" but unfortunately there are only ${availableSeats.length} available seats, which is not enough for ${ticketCount} ticket(s). Please check other showtimes or choose a different number of tickets.`;
         }
       } else {
-        response = `I couldn't find "${movieName}" in our current listings. Here are some available movies: ${movies.map(m => m.title).join(", ")}. Which one would you like to book? You can specify if you want 1 or 2 tickets.`;
+        response = `I couldn't find "${movieName}" in our current listings. Here are some available movies: ${movies.map(m => m.title).join(", ")}. Which one would you like to book ${ticketCount} ticket(s) for?`;
       }
     } else {
       const movieList = movies?.map(m => `${m.title} (${m.genre})`).join(", ") || "No movies available";
-      response = `Here are our currently available movies: ${movieList}. Which movie would you like to book tickets for? Please let me know if you want 1 or 2 tickets.`;
+      const ticketText = ticketCount === 1 ? "1 ticket" : `${ticketCount} tickets`;
+      response = `Here are our currently available movies: ${movieList}. Which movie would you like to book ${ticketText} for?`;
     }
 
     return { response, suggestion };
@@ -368,7 +428,7 @@ async function handleMovieInfo(message: string) {
       return `${movie.title} (${movie.genre}) - ${movie.duration} min, $${movie.price}. ${showtimes}`;
     }).join("\n\n");
 
-    return `Here are our current movies:\n\n${movieInfo}\n\nWould you like to book tickets for any of these movies? You can specify if you want 1 or 2 tickets.`;
+    return `Here are our current movies:\n\n${movieInfo}\n\nWould you like to book tickets for any of these movies? You can specify how many tickets you need (e.g., "book 2 tickets for [movie]").`;
   } catch (error) {
     console.error("Movie info error:", error);
     return "I'm having trouble getting movie information. Please visit our Movies page for the latest showtimes and details.";
@@ -377,9 +437,9 @@ async function handleMovieInfo(message: string) {
 
 async function handleGeneralQuery(message: string) {
   const responses = [
-    "I'm here to help you with movie bookings! I can help you book 1 or 2 tickets, check your bookings, cancel reservations by movie name, and provide movie information. What would you like to do?",
-    "Welcome to QuickShow Cinema! I can assist you with booking 1 or 2 tickets, managing your reservations, cancelling specific movie bookings, and answering questions about our movies and showtimes. How can I help you today?",
-    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets (1 or 2), checking your reservations, or cancelling bookings by telling me which movie to cancel. What interests you?",
+    "I'm here to help you with movie bookings! I can help you book tickets (just tell me how many - 1, 2, 3, etc.), check your bookings, cancel reservations by movie name, and provide movie information. What would you like to do?",
+    "Welcome to QuickShow Cinema! I can assist you with booking tickets for any number of seats, managing your reservations, cancelling specific movie bookings, and answering questions about our movies and showtimes. How can I help you today?",
+    "I'm your cinema assistant! Feel free to ask me about available movies, booking tickets (specify how many you need), checking your reservations, or cancelling bookings by telling me which movie to cancel. What interests you?",
   ];
   
   return responses[Math.floor(Math.random() * responses.length)];
