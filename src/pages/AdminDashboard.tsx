@@ -46,17 +46,17 @@ const AdminDashboard = () => {
 
   const fetchDashboardStats = async () => {
     try {
-      // Fetch total movies
+      // Fetch total movies - admins can see all movies
       const { count: movieCount } = await supabase
         .from("movies")
         .select("*", { count: "exact", head: true });
 
-      // Fetch total bookings
+      // Fetch total bookings - admins can see all bookings
       const { count: bookingCount } = await supabase
         .from("bookings")
         .select("*", { count: "exact", head: true });
 
-      // Fetch total revenue
+      // Fetch total revenue - admins can see all revenue
       const { data: revenueData } = await supabase
         .from("bookings")
         .select("total_amount")
@@ -64,12 +64,12 @@ const AdminDashboard = () => {
 
       const totalRevenue = revenueData?.reduce((sum, booking) => sum + booking.total_amount, 0) || 0;
 
-      // Fetch total customers
+      // Fetch total customers - admins can see all customer profiles
       const { count: customerCount } = await supabase
         .from("profiles")
         .select("*", { count: "exact", head: true });
 
-      // Fetch recent bookings
+      // Fetch recent bookings - admins can see all bookings including from other admins
       const { data: recentBookings } = await supabase
         .from("bookings")
         .select(`
@@ -87,9 +87,9 @@ const AdminDashboard = () => {
           )
         `)
         .order("created_at", { ascending: false })
-        .limit(5);
+        .limit(10);
 
-      // Fetch movie booking stats
+      // Fetch movie booking stats - admins can see all movie statistics
       const { data: movieBookingStats } = await supabase
         .from("bookings")
         .select(`
@@ -113,7 +113,7 @@ const AdminDashboard = () => {
         bookings,
       }));
 
-      // Fetch daily revenue for the last 7 days
+      // Fetch daily revenue for the last 7 days - admins can see all revenue
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
 
@@ -168,7 +168,7 @@ const AdminDashboard = () => {
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold text-white">Admin Dashboard</h1>
-            <p className="text-gray-400 mt-2">Manage your cinema operations</p>
+            <p className="text-gray-400 mt-2">Manage your cinema operations - Full admin access</p>
           </div>
         </div>
 
@@ -176,7 +176,7 @@ const AdminDashboard = () => {
           <TabsList className="bg-slate-800 border-slate-700">
             <TabsTrigger value="overview" className="text-white">Overview</TabsTrigger>
             <TabsTrigger value="movies" className="text-white">Movies</TabsTrigger>
-            <TabsTrigger value="bookings" className="text-white">Bookings</TabsTrigger>
+            <TabsTrigger value="bookings" className="text-white">All Bookings</TabsTrigger>
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
@@ -232,7 +232,7 @@ const AdminDashboard = () => {
               <Card className="bg-slate-800 border-slate-700 text-white">
                 <CardHeader>
                   <CardTitle>Movie Popularity</CardTitle>
-                  <CardDescription className="text-gray-400">Bookings by movie</CardDescription>
+                  <CardDescription className="text-gray-400">Bookings by movie (all users)</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ResponsiveContainer width="100%" height={300}>
@@ -257,7 +257,7 @@ const AdminDashboard = () => {
               <Card className="bg-slate-800 border-slate-700 text-white">
                 <CardHeader>
                   <CardTitle>Daily Revenue</CardTitle>
-                  <CardDescription className="text-gray-400">Last 7 days</CardDescription>
+                  <CardDescription className="text-gray-400">Last 7 days (all bookings)</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ResponsiveContainer width="100%" height={300}>
@@ -284,7 +284,7 @@ const AdminDashboard = () => {
             <Card className="bg-slate-800 border-slate-700 text-white">
               <CardHeader>
                 <CardTitle>Recent Bookings</CardTitle>
-                <CardDescription className="text-gray-400">Latest customer bookings</CardDescription>
+                <CardDescription className="text-gray-400">Latest customer bookings (all users including admins)</CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
@@ -298,15 +298,26 @@ const AdminDashboard = () => {
                         <p className="text-sm text-gray-400">
                           {booking.showtimes?.movies?.title} • {booking.showtimes?.show_date}
                         </p>
+                        <p className="text-xs text-gray-500">
+                          Booking ID: {booking.id}
+                        </p>
                       </div>
                       <div className="text-right">
                         <p className="font-medium">${booking.total_amount}</p>
                         <Badge variant="outline" className="text-xs">
                           {booking.booking_reference}
                         </Badge>
+                        <p className="text-xs text-gray-400 mt-1">
+                          Status: {booking.booking_status}
+                        </p>
                       </div>
                     </div>
                   ))}
+                  {stats.recentBookings.length === 0 && (
+                    <div className="text-center py-8 text-gray-400">
+                      No bookings found
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
