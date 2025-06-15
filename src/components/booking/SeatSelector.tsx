@@ -1,3 +1,4 @@
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -34,91 +35,109 @@ export const SeatSelector = ({ availableSeats, occupiedSeats, selectedSeats, onS
   };
 
   const getSeatClass = (status: string) => {
-    const baseClass = "w-8 h-8 rounded-t-lg border-2 text-xs font-medium transition-all duration-200 ";
+    const baseClass = "w-10 h-10 rounded-lg border-2 text-xs font-medium transition-all duration-200 flex items-center justify-center ";
     switch (status) {
       case 'available':
-        return baseClass + "bg-gray-200 border-gray-300 hover:bg-blue-100 hover:border-blue-300 cursor-pointer";
+        return baseClass + "bg-slate-600 border-slate-500 text-slate-300 hover:bg-slate-500 hover:border-slate-400 cursor-pointer hover:scale-105";
       case 'selected':
-        return baseClass + "bg-red-500 border-red-600 text-white cursor-pointer";
+        return baseClass + "bg-red-600 border-red-500 text-white cursor-pointer shadow-lg shadow-red-600/30";
       case 'occupied':
-        return baseClass + "bg-gray-500 border-gray-600 text-white cursor-not-allowed";
+        return baseClass + "bg-slate-400 border-slate-300 text-slate-600 cursor-not-allowed";
       default:
-        return baseClass + "bg-gray-100 border-gray-200 cursor-not-allowed opacity-50";
+        return baseClass + "bg-slate-700 border-slate-600 cursor-not-allowed opacity-50";
     }
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Select Your Seats</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {/* Screen */}
-        <div className="mb-8">
-          <div className="w-full h-4 bg-gradient-to-r from-gray-300 via-gray-400 to-gray-300 rounded-full mb-2"></div>
-          <p className="text-center text-sm text-gray-600">SCREEN</p>
+    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-6">
+      {/* Screen */}
+      <div className="mb-12">
+        <div className="w-full max-w-4xl mx-auto">
+          <div className="h-6 bg-gradient-to-r from-transparent via-slate-300 to-transparent rounded-full mb-4 relative">
+            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-50 rounded-full"></div>
+          </div>
+          <p className="text-center text-sm text-slate-300 font-medium">SCREEN</p>
         </div>
+      </div>
 
-        {/* Seating Chart */}
-        <div className="space-y-3 mb-6">
-          {rows.map((row) => (
-            <div key={row} className="flex items-center justify-center space-x-2">
-              <span className="w-6 text-center font-medium text-gray-600">{row}</span>
-              <div className="flex space-x-1">
-                {Array.from({ length: seatsPerRow }, (_, i) => {
-                  const seatId = `${row}${i + 1}`;
-                  const status = getSeatStatus(seatId);
-                  return (
-                    <button
-                      key={seatId}
-                      className={getSeatClass(status)}
-                      onClick={() => handleSeatClick(seatId)}
-                      disabled={status === 'occupied' || status === 'unavailable'}
-                    >
-                      {i + 1}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="w-6 text-center font-medium text-gray-600">{row}</span>
+      {/* Seating Chart */}
+      <div className="space-y-4 mb-8">
+        {rows.map((row) => (
+          <div key={row} className="flex items-center justify-center gap-4">
+            <span className="w-8 text-center font-bold text-slate-300 text-lg">{row}</span>
+            <div className="flex gap-2">
+              {Array.from({ length: Math.floor(seatsPerRow / 2) }, (_, i) => {
+                const seatId = `${row}${i + 1}`;
+                const status = getSeatStatus(seatId);
+                return (
+                  <button
+                    key={seatId}
+                    className={getSeatClass(status)}
+                    onClick={() => handleSeatClick(seatId)}
+                    disabled={status === 'occupied' || status === 'unavailable'}
+                  >
+                    {i + 1}
+                  </button>
+                );
+              })}
             </div>
-          ))}
-        </div>
+            {/* Aisle gap */}
+            <div className="w-8"></div>
+            <div className="flex gap-2">
+              {Array.from({ length: Math.ceil(seatsPerRow / 2) }, (_, i) => {
+                const seatIndex = Math.floor(seatsPerRow / 2) + i + 1;
+                const seatId = `${row}${seatIndex}`;
+                const status = getSeatStatus(seatId);
+                return (
+                  <button
+                    key={seatId}
+                    className={getSeatClass(status)}
+                    onClick={() => handleSeatClick(seatId)}
+                    disabled={status === 'occupied' || status === 'unavailable'}
+                  >
+                    {seatIndex}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="w-8 text-center font-bold text-slate-300 text-lg">{row}</span>
+          </div>
+        ))}
+      </div>
 
-        {/* Legend */}
-        <div className="flex justify-center space-x-6 mb-6">
-          <div className="flex items-center space-x-2">
-            <div className="w-4 h-4 bg-gray-200 border border-gray-300 rounded-t"></div>
-            <span className="text-sm">Available</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <div className="w-4 h-4 bg-red-500 border border-red-600 rounded-t"></div>
-            <span className="text-sm">Selected</span>
-          </div>
-          <div className="flex items-center space-x-2">
-            <div className="w-4 h-4 bg-gray-500 border border-gray-600 rounded-t"></div>
-            <span className="text-sm">Occupied</span>
-          </div>
+      {/* Legend */}
+      <div className="flex justify-center gap-8 mb-6 flex-wrap">
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 bg-slate-600 border border-slate-500 rounded-lg"></div>
+          <span className="text-sm text-slate-300">Available</span>
         </div>
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 bg-red-600 border border-red-500 rounded-lg"></div>
+          <span className="text-sm text-slate-300">Selected</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 bg-slate-400 border border-slate-300 rounded-lg"></div>
+          <span className="text-sm text-slate-300">Occupied</span>
+        </div>
+      </div>
 
-        {/* Summary */}
-        {selectedSeats.length > 0 && (
-          <div className="bg-gray-50 p-4 rounded-lg">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="font-medium">Selected Seats: {selectedSeats.join(', ')}</p>
-                <p className="text-sm text-gray-600">{selectedSeats.length} seat(s)</p>
-              </div>
-              <div className="text-right">
-                <p className="text-2xl font-bold text-red-600">
-                  ${(selectedSeats.length * ticketPrice).toFixed(2)}
-                </p>
-                <p className="text-sm text-gray-600">${ticketPrice} per seat</p>
-              </div>
+      {/* Summary */}
+      {selectedSeats.length > 0 && (
+        <div className="bg-slate-700/50 border border-slate-600 p-6 rounded-lg">
+          <div className="flex justify-between items-center">
+            <div>
+              <p className="font-semibold text-white text-lg">Selected Seats: {selectedSeats.join(', ')}</p>
+              <p className="text-sm text-slate-300">{selectedSeats.length} seat(s) selected</p>
+            </div>
+            <div className="text-right">
+              <p className="text-3xl font-bold text-red-400">
+                ${(selectedSeats.length * ticketPrice).toFixed(2)}
+              </p>
+              <p className="text-sm text-slate-300">${ticketPrice} per seat</p>
             </div>
           </div>
-        )}
-      </CardContent>
-    </Card>
+        </div>
+      )}
+    </div>
   );
 };

@@ -24,6 +24,18 @@ const Index = () => {
   const [nowShowing, setNowShowing] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Movie images for different genres
+  const getMovieImage = (genre: string, index: number) => {
+    const images = [
+      "https://images.unsplash.com/photo-1489599511726-26c2e7b0ceac?w=800&h=1200&fit=crop", // Movie theater
+      "https://images.unsplash.com/photo-1440404653325-ab127d49abc1?w=800&h=1200&fit=crop", // Action scene
+      "https://images.unsplash.com/photo-1518676590629-3dcbd9c5a5c9?w=800&h=1200&fit=crop", // Sci-fi scene
+      "https://images.unsplash.com/photo-1485846234645-a62644f84728?w=800&h=1200&fit=crop", // Drama scene
+      "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&h=1200&fit=crop", // Adventure scene
+    ];
+    return images[index % images.length];
+  };
+
   useEffect(() => {
     const fetchMovies = async () => {
       try {
@@ -35,14 +47,14 @@ const Index = () => {
 
         if (error) throw error;
 
-        const transformedMovies = data?.map(movie => ({
+        const transformedMovies = data?.map((movie, index) => ({
           id: movie.id,
           title: movie.title,
           year: new Date(movie.release_date).getFullYear(),
           genres: movie.genre.split(", "),
           duration: movie.duration,
           rating: movie.rating || 0,
-          image: movie.poster_url || "/placeholder.svg",
+          image: getMovieImage(movie.genre, index),
           description: movie.description || "No description available."
         })) || [];
 
@@ -81,7 +93,7 @@ const Index = () => {
         <div 
           className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-60"
           style={{
-            backgroundImage: "url('/placeholder.svg')"
+            backgroundImage: featuredMovie ? `url('${featuredMovie.image}')` : "url('/placeholder.svg')"
           }}
         ></div>
         
@@ -136,8 +148,12 @@ const Index = () => {
           {nowShowing.map((movie) => (
             <Card key={movie.id} className="bg-slate-800/50 border-slate-700 hover:bg-slate-700/50 transition-all duration-300 hover:scale-105 overflow-hidden group">
               <div className="relative">
-                <div className="aspect-[3/4] bg-gradient-to-br from-slate-600 to-slate-800 flex items-center justify-center">
-                  <span className="text-slate-400 text-sm">Movie Poster</span>
+                <div className="aspect-[3/4] overflow-hidden">
+                  <img 
+                    src={movie.image} 
+                    alt={movie.title}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+                  />
                 </div>
                 <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all duration-300"></div>
               </div>
