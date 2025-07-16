@@ -98,6 +98,29 @@ const BookingAI = () => {
     if (!bookingSuggestion || !user) return;
 
     try {
+      // Ensure user profile exists before creating booking
+      const { data: existingProfile } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("id", user.id)
+        .single();
+
+      if (!existingProfile) {
+        // Create profile if it doesn't exist
+        const { error: profileError } = await supabase
+          .from("profiles")
+          .insert({
+            id: user.id,
+            email: user.email || "",
+            full_name: user.user_metadata?.full_name || user.email || ""
+          });
+
+        if (profileError) {
+          console.error("Error creating profile:", profileError);
+          throw new Error("Failed to create user profile");
+        }
+      }
+
       // Generate a unique booking reference
       const bookingRef = `QS-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
