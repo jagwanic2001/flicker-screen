@@ -216,24 +216,34 @@ async function handleBookingRequest(message: string, userId?: string) {
         let availableSeats = [];
 
         for (const st of futureShowtimes) {
-          const seats = Array.isArray(st.available_seats) 
+          const allSeats = Array.isArray(st.available_seats) 
             ? st.available_seats 
             : JSON.parse(st.available_seats);
           
-          if (seats.length >= ticketCount) {
+          const occupiedSeats = Array.isArray(st.occupied_seats) 
+            ? st.occupied_seats 
+            : JSON.parse(st.occupied_seats);
+          
+          // Filter out occupied seats to get truly available seats
+          const actuallyAvailableSeats = allSeats.filter(seat => !occupiedSeats.includes(seat));
+          
+          if (actuallyAvailableSeats.length >= ticketCount) {
             showtime = st;
-            availableSeats = seats;
+            availableSeats = actuallyAvailableSeats;
             break;
           }
         }
 
         if (showtime && availableSeats.length >= ticketCount) {
+          // Smart seat selection: prefer middle/back rows and group seats together
+          const selectedSeats = selectBestSeats(availableSeats, ticketCount);
+          
           suggestion = {
             movie: movie.title,
             theater: showtime.theaters.name,
             date: showtime.show_date,
             time: showtime.show_time,
-            seats: availableSeats.slice(0, ticketCount),
+            seats: selectedSeats,
             price: movie.price * ticketCount,
             showtimeId: showtime.id
           };
@@ -457,6 +467,75 @@ async function handleGeneralQuery(message: string) {
   ];
   
   return responses[Math.floor(Math.random() * responses.length)];
+}
+
+// Smart seat selection function
+function selectBestSeats(availableSeats: string[], ticketCount: number): string[] {
+  if (availableSeats.length === 0 || ticketCount === 0) {
+    return [];
+  }
+
+  // Sort seats by row (prefer middle/back rows) and seat number
+  const seatsByRow: { [key: string]: string[] } = {};
+  
+  availableSeats.forEach(seat => {
+    const row = seat[0]; // A, B, C, etc.
+    if (!seatsByRow[row]) {
+      seatsByRow[row] = [];
+    }
+    seatsByRow[row].push(seat);
+  });
+
+  // Sort rows alphabetically and prefer middle/back rows
+  const rows = Object.keys(seatsByRow).sort();
+  const preferredRows = [...rows.slice(Math.floor(rows.length / 3))]; // Skip front third
+  
+  // Try to find consecutive seats in preferred rows first
+  for (const row of preferredRows) {
+    const rowSeats = seatsByRow[row].sort();
+    
+    if (rowSeats.length >= ticketCount) {
+      // Look for consecutive seats
+      for (let i = 0; i <= rowSeats.length - ticketCount; i++) {
+        const consecutiveSeats = rowSeats.slice(i, i + ticketCount);
+        const areConsecutive = consecutiveSeats.every((seat, index) => {
+          if (index === 0) return true;
+          const currentNum = parseInt(seat.slice(1));
+          const prevNum = parseInt(consecutiveSeats[index - 1].slice(1));
+          return currentNum === prevNum + 1;
+        });
+        
+        if (areConsecutive) {
+          return consecutiveSeats;
+        }
+      }
+      
+      // If no consecutive seats, take the first available ones in this row
+      return rowSeats.slice(0, ticketCount);
+    }
+  }
+
+  // If preferred rows don't have enough seats, use any available rows
+  for (const row of rows) {
+    const rowSeats = seatsByRow[row].sort();
+    if (rowSeats.length >= ticketCount) {
+      return rowSeats.slice(0, ticketCount);
+    }
+  }
+
+  // Last resort: take any available seats across different rows
+  const selectedSeats: string[] = [];
+  for (const row of rows) {
+    const rowSeats = seatsByRow[row].sort();
+    for (const seat of rowSeats) {
+      selectedSeats.push(seat);
+      if (selectedSeats.length === ticketCount) {
+        return selectedSeats;
+      }
+    }
+  }
+
+  return selectedSeats;
 }
 
 serve(handler);
