@@ -179,12 +179,13 @@ async function handleBookingRequest(message: string, userId?: string) {
       };
     }
 
-    // Get available movies and showtimes
+    // Get available movies and showtimes for today and future dates
+    const today = new Date().toISOString().split('T')[0];
     const { data: movies, error } = await supabase
       .from("movies")
       .select(`
         *,
-        showtimes (
+        showtimes!inner (
           *,
           theaters (
             name,
@@ -193,6 +194,7 @@ async function handleBookingRequest(message: string, userId?: string) {
         )
       `)
       .eq("status", "now_showing")
+      .gte("showtimes.show_date", today)
       .limit(5);
 
     if (error) throw error;
@@ -208,12 +210,24 @@ async function handleBookingRequest(message: string, userId?: string) {
       );
 
       if (movie && movie.showtimes.length > 0) {
-        const showtime = movie.showtimes[0];
-        const availableSeats = Array.isArray(showtime.available_seats) 
-          ? showtime.available_seats 
-          : JSON.parse(showtime.available_seats);
+        // Find the nearest future showtime with enough available seats
+        const futureShowtimes = movie.showtimes.filter(st => st.show_date >= today);
+        let showtime = null;
+        let availableSeats = [];
 
-        if (availableSeats.length >= ticketCount) {
+        for (const st of futureShowtimes) {
+          const seats = Array.isArray(st.available_seats) 
+            ? st.available_seats 
+            : JSON.parse(st.available_seats);
+          
+          if (seats.length >= ticketCount) {
+            showtime = st;
+            availableSeats = seats;
+            break;
+          }
+        }
+
+        if (showtime && availableSeats.length >= ticketCount) {
           suggestion = {
             movie: movie.title,
             theater: showtime.theaters.name,
