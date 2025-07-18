@@ -173,45 +173,140 @@ const MyBookings = () => {
 
   const downloadTicket = async (booking: Booking) => {
     try {
-      const ticketData = {
-        bookingReference: booking.booking_reference,
-        movie: booking.showtimes.movies.title,
-        theater: booking.showtimes.theaters.name,
-        date: booking.showtimes.show_date,
-        time: booking.showtimes.show_time,
-        seats: booking.seats.join(", "),
-        total: booking.total_amount
-      };
+      const customerName = user?.user_metadata?.full_name || user?.email || 'Customer';
+      const seats = booking.seats;
+      
+      // Generate QR code data (same as email)
+      const qrCodeData = `QuickShow E-Ticket|${booking.booking_reference}|${booking.showtimes.movies.title}|${booking.showtimes.show_date}|${booking.showtimes.show_time}|${seats.join(',')}|${customerName}`;
+      const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrCodeData)}`;
 
-      // Create a simple ticket as a text file
-      const ticketContent = `
-QUICKSHOW CINEMA TICKET
-======================
-
-Booking Reference: ${ticketData.bookingReference}
-Movie: ${ticketData.movie}
-Theater: ${ticketData.theater}
-Date: ${ticketData.date}
-Time: ${ticketData.time}
-Seats: ${ticketData.seats}
-Total Amount: $${ticketData.total}
-
-Thank you for choosing QuickShow Cinema!
+      // Create the same beautiful HTML ticket as in email
+      const ticketHTML = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Your Movie E-Ticket</title>
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+            
+            body { margin: 0; padding: 20px; font-family: 'Inter', Arial, sans-serif; background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); }
+            .ticket-container { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 20px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.1); max-width: 600px; margin: 0 auto; }
+            .ticket-header { background: linear-gradient(135deg, #1e293b, #dc2626); color: white; text-align: center; padding: 30px; }
+            .cinema-logo { font-size: 32px; font-weight: 700; margin-bottom: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+            .movie-poster { width: 100%; height: 200px; background: linear-gradient(45deg, #f0f0f0, #e0e0e0); display: flex; align-items: center; justify-content: center; font-size: 48px; color: #666; }
+            .ticket-details { padding: 30px; background: white; }
+            .movie-title { font-size: 28px; font-weight: 700; color: #1e293b; margin-bottom: 20px; text-align: center; }
+            .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 30px; }
+            .detail-item { background: #f8fafc; padding: 15px; border-radius: 12px; border-left: 4px solid #dc2626; }
+            .detail-label { font-size: 12px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 5px; }
+            .detail-value { font-size: 16px; font-weight: 600; color: #1e293b; }
+            .seats-section { background: linear-gradient(135deg, #fef3c7, #fed7aa); padding: 20px; border-radius: 12px; text-align: center; margin-bottom: 30px; border: 2px solid #f59e0b; }
+            .seats-label { font-size: 14px; font-weight: 600; color: #92400e; margin-bottom: 10px; }
+            .seats-value { font-size: 24px; font-weight: 700; color: #dc2626; text-shadow: 1px 1px 2px rgba(0,0,0,0.1); }
+            .qr-section { text-align: center; padding: 30px; background: linear-gradient(135deg, #f0fdf4, #ecfdf5); border-radius: 12px; border: 2px dashed #16a34a; margin-bottom: 30px; }
+            .qr-code { width: 150px; height: 150px; border: 3px solid #16a34a; border-radius: 12px; margin: 0 auto 15px; display: block; box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+            .total-section { background: linear-gradient(135deg, #dc2626, #b91c1c); color: white; padding: 25px; border-radius: 12px; text-align: center; margin-bottom: 30px; }
+            .total-label { font-size: 16px; margin-bottom: 10px; opacity: 0.9; }
+            .total-amount { font-size: 36px; font-weight: 700; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+            .instructions { background: #fef3c7; padding: 25px; border-radius: 12px; border-left: 4px solid #f59e0b; margin-bottom: 30px; }
+            .instructions h3 { color: #92400e; margin-bottom: 15px; font-size: 18px; font-weight: 600; }
+            .instructions ul { color: #92400e; line-height: 1.8; padding-left: 20px; }
+            .footer { text-align: center; padding: 30px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+            @media print { body { background: white; } .ticket-container { box-shadow: none; } }
+          </style>
+        </head>
+        <body>
+          <div class="ticket-container">
+            <div class="ticket-header">
+              <div class="cinema-logo">🎬 QuickShow Cinema</div>
+              <p style="margin: 0; font-size: 18px; opacity: 0.9;">Digital E-Ticket</p>
+            </div>
+            
+            <div class="movie-poster">🎭</div>
+            
+            <div class="ticket-details">
+              <div class="movie-title">${booking.showtimes.movies.title}</div>
+              
+              <div class="detail-grid">
+                <div class="detail-item">
+                  <div class="detail-label">Reference</div>
+                  <div class="detail-value">${booking.booking_reference}</div>
+                </div>
+                <div class="detail-item">
+                  <div class="detail-label">Theater</div>
+                  <div class="detail-value">${booking.showtimes.theaters.name}</div>
+                </div>
+                <div class="detail-item">
+                  <div class="detail-label">Location</div>
+                  <div class="detail-value">${booking.showtimes.theaters.location}</div>
+                </div>
+                <div class="detail-item">
+                  <div class="detail-label">Date</div>
+                  <div class="detail-value">${new Date(booking.showtimes.show_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</div>
+                </div>
+                <div class="detail-item">
+                  <div class="detail-label">Show Time</div>
+                  <div class="detail-value">${booking.showtimes.show_time}</div>
+                </div>
+                <div class="detail-item">
+                  <div class="detail-label">Customer</div>
+                  <div class="detail-value">${customerName}</div>
+                </div>
+              </div>
+              
+              <div class="seats-section">
+                <div class="seats-label">🎫 YOUR SEATS</div>
+                <div class="seats-value">${seats.join(' • ')}</div>
+              </div>
+              
+              <div class="qr-section">
+                <img src="${qrCodeUrl}" alt="QR Code" class="qr-code" />
+                <p style="font-weight: 600; color: #16a34a; margin: 0; font-size: 16px;">📱 SCAN FOR ENTRY</p>
+              </div>
+              
+              <div class="total-section">
+                <div class="total-label">TOTAL PAID</div>
+                <div class="total-amount">$${booking.total_amount}</div>
+              </div>
+              
+              <div class="instructions">
+                <h3>📱 How to Use Your E-Ticket:</h3>
+                <ul>
+                  <li>Show this ticket or scan the QR code at theater entrance</li>
+                  <li>Arrive 15 minutes before showtime for best experience</li>
+                  <li>Bring valid ID matching the booking name</li>
+                  <li>Keep your phone charged or print this ticket</li>
+                  <li>Enjoy complimentary popcorn with this e-ticket! 🍿</li>
+                </ul>
+              </div>
+            </div>
+            
+            <div class="footer">
+              <p style="color: #64748b; font-size: 18px; margin: 10px 0; font-weight: 600;">Thank you for choosing QuickShow Cinema!</p>
+              <p style="color: #64748b; font-size: 20px; margin: 10px 0;">🍿 Enjoy your movie! 🎬</p>
+              <p style="color: #9ca3af; font-size: 12px; margin: 20px 0 0 0;">This e-ticket is valid only for the specified show. Please do not share screenshots.</p>
+            </div>
+          </div>
+        </body>
+        </html>
       `;
 
-      const blob = new Blob([ticketContent], { type: 'text/plain' });
+      // Create and download HTML file
+      const blob = new Blob([ticketHTML], { type: 'text/html' });
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ticket-${booking.booking_reference}.txt`;
+      a.download = `QuickShow-Ticket-${booking.booking_reference}.html`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       window.URL.revokeObjectURL(url);
 
       toast({
-        title: "Ticket Downloaded",
-        description: "Your ticket has been downloaded successfully.",
+        title: "🎫 Ticket Downloaded",
+        description: "Your beautiful e-ticket with QR code has been downloaded!",
       });
     } catch (error) {
       console.error("Download error:", error);
