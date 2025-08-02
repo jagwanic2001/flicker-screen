@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Bookings</title>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <h1>Test Bookings</h1>
+    <button onclick="testBookings()">Check Bookings</button>
+    <div id="result"></div>
+
+    <script>
+        const supabaseUrl = 'https://ixqjqjqjqjqjqjqjqjqj.supabase.co';
+        const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml4cWpxanFqcWpxanFqcWpxanFqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzQ1MjU5NzQsImV4cCI6MjA1MDEwMTk3NH0.example';
+        
+        // You'll need to replace these with your actual Supabase URL and anon key
+        // const supabase = createClient(supabaseUrl, supabaseKey);
+
+        async function testBookings() {
+            try {
+                console.log('Testing bookings...');
+                document.getElementById('result').innerHTML = 'Testing...';
+                
+                // For now, just show that we're testing
+                document.getElementById('result').innerHTML = 'Please check the browser console and replace the Supabase credentials in this file with your actual ones.';
+                
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('result').innerHTML = 'Error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

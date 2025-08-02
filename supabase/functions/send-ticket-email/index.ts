@@ -412,53 +412,112 @@ Thank you for choosing QuickShow Cinema!
 
     console.log("Sending e-ticket email with Brevo API...");
 
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "Accept": "application/json",
-        "Content-Type": "application/json",
-        "api-key": BREVO_API_KEY,
-      },
-      body: JSON.stringify(emailData),
-    });
+    try {
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "api-key": BREVO_API_KEY,
+        },
+        body: JSON.stringify(emailData),
+      });
 
-    console.log("Brevo response status:", response.status);
-    
-    const responseText = await response.text();
-    console.log("Brevo response body:", responseText);
+      console.log("Brevo response status:", response.status);
+      
+      const responseText = await response.text();
+      console.log("Brevo response body:", responseText);
 
-    if (!response.ok) {
-      console.error("Brevo API error:", responseText);
-      throw new Error(`Brevo API error: ${response.status} - ${responseText}`);
+      if (!response.ok) {
+        console.error("Brevo API error:", responseText);
+        
+        // Handle specific error cases
+        if (response.status === 401) {
+          throw new Error("Brevo API unauthorized - Please check your API key and IP whitelist settings");
+        } else if (response.status === 403) {
+          throw new Error("Brevo API forbidden - Your IP address may not be authorized");
+        } else if (response.status === 429) {
+          throw new Error("Brevo API rate limit exceeded - Please try again later");
+        } else {
+          throw new Error(`Brevo API error: ${response.status} - ${responseText}`);
+        }
+      }
+
+      let result;
+      try {
+        result = JSON.parse(responseText);
+      } catch (parseError) {
+        console.warn("Could not parse Brevo response as JSON:", responseText);
+        result = { message: "E-ticket email sent successfully" };
+      }
+
+      console.log("E-ticket email sent successfully:", result);
+
+      return new Response(JSON.stringify({ 
+        success: true, 
+        result, 
+        emailSent: true,
+        message: "E-ticket email sent successfully"
+      }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json",
+          ...corsHeaders,
+        },
+      });
+    } catch (fetchError: any) {
+      console.error("Fetch error details:", {
+        message: fetchError.message,
+        stack: fetchError.stack,
+        cause: fetchError.cause
+      });
+      
+      // Return a more informative error response
+      return new Response(JSON.stringify({ 
+        success: false,
+        emailSent: false,
+        error: fetchError.message,
+        details: "E-ticket email service temporarily unavailable. Your booking is still confirmed.",
+        suggestion: "Please check your email or contact support if you don't receive the e-ticket."
+      }), {
+        status: 200, // Return 200 to prevent booking failure
+        headers: { 
+          "Content-Type": "application/json", 
+          ...corsHeaders 
+        },
+      });
     }
-
-    const result = JSON.parse(responseText);
-    console.log("E-ticket email sent successfully:", result);
-
-    return new Response(JSON.stringify({ 
-      success: true, 
-      result, 
-      emailSent: true,
-      message: "E-ticket email sent successfully"
-    }), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        ...corsHeaders,
-      },
-    });
   } catch (error: any) {
     console.error("Error in send-ticket-email function:", error);
+    
+    // Determine if this is a critical error or just an email issue
+    const isEmailError = error.message?.includes('Brevo') || 
+                        error.message?.includes('fetch') || 
+                        error.message?.includes('network');
+    
+    const errorMessage = isEmailError 
+      ? "E-ticket email service temporarily unavailable. Your booking is still confirmed."
+      : "An error occurred while processing your e-ticket.";
+    
+    const suggestion = isEmailError
+      ? "Please check your email or contact support if you don't receive the e-ticket."
+      : "Please try again or contact support if the issue persists.";
+    
     return new Response(
       JSON.stringify({ 
+        success: !isEmailError, // Only mark as failure if it's not an email issue
+        emailSent: false,
         error: error.message,
-        details: error.stack,
-        success: false,
-        emailSent: false
+        details: errorMessage,
+        suggestion: suggestion,
+        stack: error.stack
       }),
       {
-        status: 500,
-        headers: { "Content-Type": "application/json", ...corsHeaders },
+        status: isEmailError ? 200 : 500, // Return 200 for email errors to prevent booking failure
+        headers: { 
+          "Content-Type": "application/json", 
+          ...corsHeaders 
+        },
       }
     );
   }

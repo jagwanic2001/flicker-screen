@@ -11,10 +11,26 @@ interface SeatSelectorProps {
 }
 
 export const SeatSelector = ({ availableSeats, occupiedSeats, selectedSeats, onSeatsChange, ticketPrice }: SeatSelectorProps) => {
-  const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+  const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J']; // Only A-J rows
   const seatsPerRow = 9;
 
+  // Debug logging
+  console.log("🎬 SeatSelector received data:", {
+    availableSeats: availableSeats?.length || 0,
+    occupiedSeats: occupiedSeats?.length || 0,
+    selectedSeats: selectedSeats?.length || 0,
+    occupiedSeatsList: occupiedSeats,
+    availableSeatsList: availableSeats
+  });
+
   const handleSeatClick = (seatId: string) => {
+    // Validate seat ID format (only A-J rows)
+    const row = seatId[0];
+    if (row < 'A' || row > 'J') {
+      console.warn(`⚠️ Invalid seat row: ${seatId}`);
+      return;
+    }
+
     if (occupiedSeats.includes(seatId)) return;
     if (!availableSeats.includes(seatId)) return;
 
@@ -29,6 +45,12 @@ export const SeatSelector = ({ availableSeats, occupiedSeats, selectedSeats, onS
   };
 
   const getSeatStatus = (seatId: string) => {
+    // Validate seat ID format
+    const row = seatId[0];
+    if (row < 'A' || row > 'J') {
+      return 'unavailable'; // Invalid seat
+    }
+
     if (occupiedSeats.includes(seatId)) return 'occupied';
     if (selectedSeats.includes(seatId)) return 'selected';
     if (availableSeats.includes(seatId)) return 'available';
@@ -50,7 +72,7 @@ export const SeatSelector = ({ availableSeats, occupiedSeats, selectedSeats, onS
   };
 
   return (
-    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-6">
+    <div className="bg-slate-800/50 border border-slate-700 rounded-lg p-6" data-seat-selector="true">
       {/* Screen */}
       <div className="mb-12">
         <div className="w-full max-w-4xl mx-auto">

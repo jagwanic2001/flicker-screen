@@ -557,15 +557,48 @@ const MyBookings = () => {
                       {/* Action Buttons */}
                       <div className="flex gap-3 pt-2">
                         {booking.payment_status === "completed" && booking.booking_status !== "cancelled" && (
-                          <Button 
-                            onClick={() => downloadTicket(booking)}
-                            variant="outline" 
-                            size="sm"
-                            className="border-slate-600 text-gray-300 hover:bg-slate-700"
-                          >
-                            <Download className="w-4 h-4 mr-2" />
-                            Download Ticket
-                          </Button>
+                          <>
+                            <Button 
+                              onClick={() => downloadTicket(booking)}
+                              variant="outline" 
+                              size="sm"
+                              className="border-slate-600 text-gray-300 hover:bg-slate-700"
+                            >
+                              <Download className="w-4 h-4 mr-2" />
+                              Download Ticket
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  const { data, error } = await supabase.functions.invoke('send-ticket-email', {
+                                    body: { bookingId: booking.id }
+                                  });
+                                  if (error) {
+                                    toast({
+                                      title: "Resend Failed",
+                                      description: "There was an error resending your e-ticket. Please try again.",
+                                      variant: "destructive"
+                                    });
+                                  } else {
+                                    toast({
+                                      title: "E-Ticket Sent!",
+                                      description: "Your e-ticket has been resent to your email.",
+                                    });
+                                  }
+                                } catch (err) {
+                                  toast({
+                                    title: "Resend Failed",
+                                    description: "There was an error resending your e-ticket. Please try again.",
+                                    variant: "destructive"
+                                  });
+                                }
+                              }}
+                            >
+                              Resend E-Ticket
+                            </Button>
+                          </>
                         )}
                         
                         {canCancel && (

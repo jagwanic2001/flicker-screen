@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test AI Cancellation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #1e293b;
+            color: white;
+        }
+        .container {
+            background-color: #334155;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        input, button {
+            padding: 10px;
+            margin: 5px;
+            border-radius: 4px;
+            border: 1px solid #64748b;
+        }
+        input {
+            width: 300px;
+            background-color: #475569;
+            color: white;
+        }
+        button {
+            background-color: #dc2626;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #b91c1c;
+        }
+        .response {
+            background-color: #1e293b;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 10px;
+            white-space: pre-wrap;
+        }
+        .bookings {
+            background-color: #0f172a;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        .booking-item {
+            background-color: #334155;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .cancel-btn {
+            background-color: #dc2626;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎬 Test AI Cancellation Feature</h1>
+    
+    <div class="container">
+        <h2>Step 1: Enter your User ID</h2>
+        <input type="text" id="userId" placeholder="Enter your user ID (from Supabase auth)" />
+        <button onclick="setUserId()">Set User ID</button>
+        <div id="userStatus"></div>
+    </div>
+
+    <div class="container">
+        <h2>Step 2: Test Cancellation</h2>
+        <input type="text" id="message" placeholder="Type: cancel minecraft movie" />
+        <button onclick="testCancellation()">Send Message</button>
+        
+        <div id="response" class="response" style="display: none;"></div>
+        <div id="bookings" class="bookings" style="display: none;"></div>
+    </div>
+
+    <div class="container">
+        <h2>Instructions:</h2>
+        <ol>
+            <li>First, get your user ID from the browser console when logged into your app</li>
+            <li>Enter it in the User ID field above</li>
+            <li>Type a cancellation message like "cancel minecraft movie"</li>
+            <li>Check if bookings appear with cancel buttons</li>
+            <li>Click cancel to test the email functionality</li>
+        </ol>
+    </div>
+
+    <script>
+        let currentUserId = null;
+        
+        function setUserId() {
+            const userId = document.getElementById('userId').value.trim();
+            if (userId) {
+                currentUserId = userId;
+                document.getElementById('userStatus').innerHTML = `✅ User ID set: ${userId}`;
+            } else {
+                alert('Please enter a valid user ID');
+            }
+        }
+
+        async function testCancellation() {
+            if (!currentUserId) {
+                alert('Please set your User ID first');
+                return;
+            }
+
+            const message = document.getElementById('message').value.trim();
+            if (!message) {
+                alert('Please enter a message');
+                return;
+            }
+
+            try {
+                console.log('🚀 Sending request:', { message, userId: currentUserId });
+                
+                // Replace with your actual Supabase URL
+                const response = await fetch('https://your-project.supabase.co/functions/v1/booking-ai-assistant', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer your-anon-key'
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        userId: currentUserId
+                    })
+                });
+
+                const data = await response.json();
+                console.log('📥 Response:', data);
+
+                // Show response
+                const responseDiv = document.getElementById('response');
+                responseDiv.style.display = 'block';
+                responseDiv.textContent = data.response || JSON.stringify(data);
+
+                // Show bookings if any
+                const bookingsDiv = document.getElementById('bookings');
+                if (data.bookings && data.bookings.length > 0) {
+                    bookingsDiv.style.display = 'block';
+                    bookingsDiv.innerHTML = '<h3>Your Bookings:</h3>' + 
+                        data.bookings.map(booking => `
+                            <div class="booking-item">
+                                <span>${booking.movie} on ${booking.date} at ${booking.time} (Ref: ${booking.reference})</span>
+                                <button class="cancel-btn" onclick="cancelBooking('${booking.id}')">Cancel</button>
+                            </div>
+                        `).join('');
+                } else {
+                    bookingsDiv.style.display = 'none';
+                }
+
+            } catch (error) {
+                console.error('❌ Error:', error);
+                document.getElementById('response').innerHTML = `Error: ${error.message}`;
+                document.getElementById('response').style.display = 'block';
+            }
+        }
+
+        async function cancelBooking(bookingId) {
+            if (!currentUserId) {
+                alert('Please set your User ID first');
+                return;
+            }
+
+            try {
+                console.log('🎯 Cancelling booking:', bookingId);
+                
+                const response = await fetch('https://your-project.supabase.co/functions/v1/booking-ai-assistant', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': 'Bearer your-anon-key'
+                    },
+                    body: JSON.stringify({
+                        message: `cancel booking ${bookingId}`,
+                        userId: currentUserId
+                    })
+                });
+
+                const data = await response.json();
+                console.log('📥 Cancel response:', data);
+
+                alert(data.response || 'Booking cancelled successfully!');
+                
+                // Refresh the bookings
+                testCancellation();
+
+            } catch (error) {
+                console.error('❌ Cancel error:', error);
+                alert(`Error cancelling booking: ${error.message}`);
+            }
+        }
+
+        // Auto-fill message for testing
+        document.getElementById('message').value = 'cancel minecraft movie';
+    </script>
+
+    <div class="container">
+        <h2>⚠️ Important Notes:</h2>
+        <ul>
+            <li>Replace the Supabase URL and anon key in the JavaScript above with your actual values</li>
+            <li>Make sure you have bookings in your database first</li>
+            <li>Check the browser console for detailed logs</li>
+            <li>The cancellation email will be sent automatically upon successful cancellation</li>
+        </ul>
+    </div>
+</body>
+</html>
